@@ -106,16 +106,16 @@ function pickHlsStreams(streams: readonly SealedStream[] | undefined): readonly 
   });
 }
 
-async function countManifestAudioTracks(url: string, referer: string): Promise<number> {
-  const res = await fetchUpstreamText(url, referer, 2_500);
+async function countManifestAudioTracks(url: string, referer: string, signal?: AbortSignal): Promise<number> {
+  const res = await fetchUpstreamText(url, referer, 2_500, signal);
   if (!res) return 0;
   return (res.text.match(/^#EXT-X-MEDIA:TYPE=AUDIO\b/gm) ?? []).length;
 }
 
-async function fetchProviderCandidate(base: string, pageReferer: string, kind: "movie" | "tv", tmdbId: string, token: string, providerId: string, providerLabel: string, season?: number, episode?: number,): Promise<CandidateResult | null> {
+async function fetchProviderCandidate(base: string, pageReferer: string, kind: "movie" | "tv", tmdbId: string, token: string, providerId: string, providerLabel: string, season?: number, episode?: number, signal?: AbortSignal): Promise<CandidateResult | null> {
   const qs = new URLSearchParams({ kind, provider: providerId, t: token, tmdb: tmdbId });
   if (kind === "tv") { qs.set("s", String(season ?? 1)); qs.set("e", String(episode ?? 1)); }
-  const res = await fetchUpstreamText(`${base}/api/sources?${qs.toString()}`, pageReferer, 4_000);
+  const res = await fetchUpstreamText(`${base}/api/sources?${qs.toString()}`, pageReferer, 4_000, signal);
   if (!res) return null;
   const decoded = decryptSealedPayload(res.text);
   if (!decoded || typeof decoded !== "object") return null;
@@ -125,7 +125,7 @@ async function fetchProviderCandidate(base: string, pageReferer: string, kind: "
 
   const primaryUrl = streams[0].url;
   const distinctLangs = new Set(streams.map((s) => s.language?.trim()).filter(Boolean));
-  const audioCount = distinctLangs.size <= 1 && EMBEDDED_AUDIO_PROVIDERS.has(providerId) ? await countManifestAudioTracks(primaryUrl, getMediaReferer()) : 0;
+  const audioCount = distinctLangs.size <= 1 && EMBEDDED_AUDIO_PROVIDERS.has(providerId) ? await countManifestAudioTracks(primaryUrl, getMediaReferer(), signal) : 0;
   const multiAudioBonus = audioCount > 1 ? 100 + audioCount : 0;
   const multiStreamBonus = distinctLangs.size > 1 ? 85 + distinctLangs.size : 0;
   const score = multiAudioBonus + multiStreamBonus + (QUALITY_BONUS[providerId] ?? 5);
@@ -143,8 +143,11 @@ async function fetchProviderCandidate(base: string, pageReferer: string, kind: "
   return { providerId, score, servers: [{ id: providerId, label: tag ? `${providerLabel} (${tag})` : providerLabel, url: primaryUrl }] };
 }
 
-async function raceCandidates(tasks: readonly { readonly id: string; readonly promise: Promise<CandidateResult | null> }[]): Promise<readonly CandidateResult[]> {
+async function raceCandidates(
+  tasks: readonly { readonly id: string; readonly run: (signal: AbortSignal) => Promise<CandidateResult | null> }[],
+): Promise<readonly CandidateResult[]> {
   if (tasks.length === 0) return [];
+  const controller = new AbortController();
   const collected: CandidateResult[] = [];
   const settledIds = new Set<string>();
   const keyIds = tasks.map((t) => t.id).filter((id) => id === "zephyr" || id === "comet");
@@ -156,6 +159,7 @@ async function raceCandidates(tasks: readonly { readonly id: string; readonly pr
       if (done) return;
       done = true;
       if (deadlineTimer !== null) clearTimeout(deadlineTimer);
+      controller.abort();
       resolve();
     };
 
@@ -167,19 +171,25 @@ async function raceCandidates(tasks: readonly { readonly id: string; readonly pr
 
     let remaining = tasks.length;
     for (const task of tasks) {
-      task.promise.then((res) => { if (res) collected.push(res) }).catch(() => undefined).finally(() => {
-        settledIds.add(task.id);
-        remaining -= 1;
-        if (remaining === 0) {
-          finish();
-          return;
-        }
-        if (collected.length > 0 && keyIds.length > 0 && keyIds.every((k) => settledIds.has(k))) {
-          finish();
-          return;
-        }
-        startDeadlineIfReady();
-      });
+      task
+        .run(controller.signal)
+        .then((res) => {
+          if (res) collected.push(res);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          settledIds.add(task.id);
+          remaining -= 1;
+          if (remaining === 0) {
+            finish();
+            return;
+          }
+          if (collected.length > 0 && keyIds.length > 0 && keyIds.every((k) => settledIds.has(k))) {
+            finish();
+            return;
+          }
+          startDeadlineIfReady();
+        });
     }
   });
 
@@ -224,7 +234,8 @@ export async function resolveManifests(kind: "movie" | "tv", tmdbId: string, sea
     const results = await raceCandidates(
       candidates.map((s) => ({
         id: s.id,
-        promise: fetchProviderCandidate(base, pageUrl, kind, tmdbId, token, s.id, s.label ?? s.id, season, episode),
+        run: (signal) =>
+          fetchProviderCandidate(base, pageUrl, kind, tmdbId, token, s.id, s.label ?? s.id, season, episode, signal),
       })),
     );
 

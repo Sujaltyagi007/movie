@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
     return new Response("bad token", { status: 401 });
   }
 
-  const upstream = await fetchUpstreamText(tok.u, getMediaReferer(), 10_000);
+  const upstream = await fetchUpstreamText(tok.u, getMediaReferer(), 10_000, req.signal);
   if (!upstream) return new Response("upstream unavailable", { status: 502 });
 
   const out = rewriteHlsManifest(upstream.text, upstream.finalUrl);

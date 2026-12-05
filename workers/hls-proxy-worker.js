@@ -1,0 +1,224 @@
+/**
+ * Cloudflare Worker for offloading HLS manifest/segment proxying & SSR stream
+ * resolution off Vercel AWS Lambdas.
+ *
+ * Required Worker Secrets / Variables:
+ *   - HLS_PROXY_SECRET : Must match your Next.js HLS_PROXY_SECRET
+ *   - MEDIA_API_URL    : e.g. "https://vidly.pro"
+ *
+ * Once deployed, set in Vercel Project Environment Variables:
+ *   HLS_PROXY_BASE_URL="https://<your-worker>.<subdomain>.workers.dev"
+ */
+
+const CHROME_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+  "Access-Control-Allow-Headers": "Range, Content-Type",
+  "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, Content-Type, X-Final-Url",
+};
+
+function toBase64Url(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(str) {
+  const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = b64.length % 4 === 0 ? "" : "=".repeat(4 - (b64.length % 4));
+  const bin = atob(b64 + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function importKey(secret) {
+  return crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+}
+
+async function signBody(key, body) {
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
+  return toBase64Url(new Uint8Array(sig)).slice(0, 16);
+}
+
+async function signToken(key, url, kind) {
+  const body = toBase64Url(new TextEncoder().encode(JSON.stringify({ u: url, k: kind })));
+  const mac = await signBody(key, body);
+  return `${body}.${mac}`;
+}
+
+async function verifyToken(key, token) {
+  const dot = token.lastIndexOf(".");
+  if (dot < 1) throw new Error("bad token");
+  const body = token.slice(0, dot);
+  const mac = token.slice(dot + 1);
+  const want = await signBody(key, body);
+  if (mac.length !== want.length) throw new Error("bad mac");
+  let diff = 0;
+  for (let i = 0; i < mac.length; i++) diff |= mac.charCodeAt(i) ^ want.charCodeAt(i);
+  if (diff !== 0) throw new Error("bad mac");
+  return JSON.parse(new TextDecoder().decode(fromBase64Url(body)));
+}
+
+async function rewriteManifest(manifestText, upstreamUrl, workerOrigin, key) {
+  const base = new URL(upstreamUrl);
+  const toProxy = async (raw, kind) => {
+    const abs = new URL(raw, base).toString();
+    const tok = await signToken(key, abs, kind);
+    return `${workerOrigin}${kind === "m" ? "/api/hls/p" : "/api/hls/s"}?t=${tok}`;
+  };
+
+  let expectPlaylistUri = false;
+  const lines = manifestText.split(/\r?\n/);
+  const out = [];
+
+  for (const line of lines) {
+    const l = line.trim();
+    if (!l) {
+      out.push(l);
+      continue;
+    }
+    if (l.startsWith("#EXT-X-STREAM-INF")) {
+      expectPlaylistUri = true;
+      out.push(l);
+      continue;
+    }
+    if (l.startsWith("#EXT-X-KEY") || l.startsWith("#EXT-X-MAP")) {
+      const m = /URI="([^"]+)"/i.exec(l);
+      if (m) {
+        const proxied = await toProxy(m[1], "s");
+        out.push(l.replace(/URI="([^"]+)"/i, `URI="${proxied}"`));
+      } else {
+        out.push(l);
+      }
+      continue;
+    }
+    if (l.startsWith("#EXT-X-MEDIA") || l.startsWith("#EXT-X-I-FRAME-STREAM-INF")) {
+      const m = /URI="([^"]+)"/i.exec(l);
+      if (m) {
+        const proxied = await toProxy(m[1], "m");
+        out.push(l.replace(/URI="([^"]+)"/i, `URI="${proxied}"`));
+      } else {
+        out.push(l);
+      }
+      continue;
+    }
+    if (l.startsWith("#")) {
+      out.push(l);
+      continue;
+    }
+    const isPlaylist = expectPlaylistUri || /\.m3u8(?:$|[?#])/i.test(l);
+    expectPlaylistUri = false;
+    out.push(await toProxy(l, isPlaylist ? "m" : "s"));
+  }
+
+  return out.join("\n");
+}
+
+const worker = {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    const secret = (env.HLS_PROXY_SECRET || "").trim();
+    const mediaBase = (env.MEDIA_API_URL || "https://vidly.pro").trim().replace(/\/+$/, "");
+    if (!secret) return new Response("missing HLS_PROXY_SECRET", { status: 500, headers: CORS_HEADERS });
+
+    const reqUrl = new URL(request.url);
+    const t = reqUrl.searchParams.get("t");
+    if (!t) return new Response("missing token", { status: 400, headers: CORS_HEADERS });
+
+    const key = await importKey(secret);
+    let tok;
+    try {
+      tok = await verifyToken(key, t);
+    } catch {
+      return new Response("bad token", { status: 401, headers: CORS_HEADERS });
+    }
+
+    const referer = tok.r || `${mediaBase}/`;
+    const origin = new URL(referer).origin;
+
+    // /api/hls/f : Authenticated SSR text relay for Vercel Server Components
+    if (reqUrl.pathname === "/api/hls/f") {
+      const up = await fetch(tok.u, {
+        headers: {
+          "User-Agent": CHROME_UA,
+          Referer: referer,
+          Origin: origin,
+          Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+        },
+      });
+      if (!up.ok) return new Response(`upstream ${up.status}`, { status: up.status, headers: CORS_HEADERS });
+      return new Response(await up.text(), {
+        headers: {
+          ...CORS_HEADERS,
+          "Content-Type": up.headers.get("content-type") || "text/plain; charset=utf-8",
+          "X-Final-Url": up.url || tok.u,
+        },
+      });
+    }
+
+    // /api/hls/p : HLS manifest fetch + URI rewrite
+    if (reqUrl.pathname === "/api/hls/p") {
+      const up = await fetch(tok.u, {
+        headers: {
+          "User-Agent": CHROME_UA,
+          Referer: referer,
+          Origin: origin,
+          Accept: "*/*",
+        },
+      });
+      if (!up.ok) return new Response("upstream unavailable", { status: 502, headers: CORS_HEADERS });
+      const text = await up.text();
+      const rewritten = await rewriteManifest(text, up.url || tok.u, reqUrl.origin, key);
+      return new Response(rewritten, {
+        headers: {
+          ...CORS_HEADERS,
+          "Content-Type": "application/vnd.apple.mpegurl",
+          "Cache-Control": "public, max-age=30",
+        },
+      });
+    }
+
+    // /api/hls/s : Streaming media segment / key passthrough (no 4.5 MB limit)
+    if (reqUrl.pathname === "/api/hls/s") {
+      const headers = {
+        "User-Agent": CHROME_UA,
+        Referer: referer,
+        Origin: origin,
+      };
+      const range = request.headers.get("range");
+      if (range) headers.Range = range;
+
+      const up = await fetch(tok.u, { headers });
+      if (!up.ok && up.status !== 206) {
+        return new Response(`upstream ${up.status}`, { status: 502, headers: CORS_HEADERS });
+      }
+      const outHeaders = new Headers({
+        ...CORS_HEADERS,
+        "Content-Type": up.headers.get("content-type") || "video/mp2t",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      });
+      for (const h of ["accept-ranges", "content-range", "content-length"]) {
+        const v = up.headers.get(h);
+        if (v) outHeaders.set(h, v);
+      }
+      return new Response(up.body, { status: up.status, headers: outHeaders });
+    }
+
+    return new Response("not found", { status: 404, headers: CORS_HEADERS });
+  },
+};
+
+export default worker;

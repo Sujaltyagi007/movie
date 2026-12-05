@@ -23,7 +23,11 @@ export async function GET(req: NextRequest) {
 
   let up: Response;
   try {
-    up = await fetch(tok.u, { headers, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+    up = await fetch(tok.u, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(15_000)]),
+    });
   } catch {
     return new Response("upstream timeout", { status: 502 });
   }
@@ -34,6 +38,8 @@ export async function GET(req: NextRequest) {
     "Cache-Control": "public, max-age=31536000, immutable",
     "Access-Control-Allow-Origin": "*",
   });
+  const acceptRanges = up.headers.get("accept-ranges");
+  if (acceptRanges) outHeaders.set("Accept-Ranges", acceptRanges);
   const contentRange = up.headers.get("content-range");
   if (contentRange) outHeaders.set("Content-Range", contentRange);
   const contentLength = up.headers.get("content-length");

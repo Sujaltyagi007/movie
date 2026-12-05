@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 import { getMovie, getTv } from "@/lib/tmdb";
 import { BackLink } from "@/components/detail";
-import { signHlsToken } from "@/lib/hls-proxy";
+import { buildProxyUrl } from "@/lib/hls-proxy";
 import type { StreamSource } from "@/lib/streams";
 import { resolveManifests } from "@/lib/vidly-resolve";
 import { WatchPlayer } from "@/components/watch-player";
@@ -80,7 +80,7 @@ async function Watch({ params, searchParams }: Params) {
     id: s.id,
     label: s.label,
     kind: "hls",
-    manifestUrl: `/api/hls/p?t=${signHlsToken(s.url, "m")}`,
+    manifestUrl: buildProxyUrl(s.url, "m"),
   }));
 
   return (
