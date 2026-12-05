@@ -11,6 +11,8 @@ import { PlayerPlaceholder } from "@/components/player-placeholder";
 
 type Params = PageProps<"/watch/[kind]/[id]">;
 
+export const maxDuration = 30;
+
 export function generateMetadata(): Metadata {
   return { title: "Watch" };
 }

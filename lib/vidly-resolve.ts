@@ -4,7 +4,7 @@ import { fetchUpstreamText, getMediaBaseUrl, getMediaReferer } from "./hls-proxy
 
 const GENERIC_M3U8_RE = /https?:\/\/[^"'\s<>\\]+\.m3u8(?:\?[^"'\s<>\\]*)?/i;
 const TTL_MS = 60_000;
-const RACE_DEADLINE_MS = 4_000;
+const RACE_DEADLINE_MS = 2_500;
 
 const HEVC_ONLY_PROVIDERS = new Set(["prism"]);
 
@@ -115,7 +115,7 @@ async function countManifestAudioTracks(url: string, referer: string): Promise<n
 async function fetchProviderCandidate(base: string, pageReferer: string, kind: "movie" | "tv", tmdbId: string, token: string, providerId: string, providerLabel: string, season?: number, episode?: number,): Promise<CandidateResult | null> {
   const qs = new URLSearchParams({ kind, provider: providerId, t: token, tmdb: tmdbId });
   if (kind === "tv") { qs.set("s", String(season ?? 1)); qs.set("e", String(episode ?? 1)); }
-  const res = await fetchUpstreamText(`${base}/api/sources?${qs.toString()}`, pageReferer, 6_000);
+  const res = await fetchUpstreamText(`${base}/api/sources?${qs.toString()}`, pageReferer, 4_000);
   if (!res) return null;
   const decoded = decryptSealedPayload(res.text);
   if (!decoded || typeof decoded !== "object") return null;
@@ -194,7 +194,7 @@ export async function resolveManifests(kind: "movie" | "tv", tmdbId: string, sea
 
   const base = getMediaBaseUrl();
   const pageUrl = `${base}/${key}`;
-  const upstream = await fetchUpstreamText(pageUrl, getMediaReferer(), 8_000);
+  const upstream = await fetchUpstreamText(pageUrl, getMediaReferer(), 5_000);
   if (!upstream) return [];
 
   const { token, payload } = parseVidlyRsc(upstream.text);
