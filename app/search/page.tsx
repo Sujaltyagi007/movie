@@ -1,10 +1,8 @@
 import Link from "next/link";
-import Image from "next/image";
 import type { Metadata } from "next";
-import { imageUrl } from "@/lib/catalog";
 import { Fragment, Suspense } from "react";
+import { getTopProviders } from "@/lib/tmdb";
 import { Layers, Search } from "lucide-react";
-import { getTopProviders, REGION } from "@/lib/tmdb";
 import { MediaGridSkeleton } from "@/components/media-grid";
 import { InfiniteMediaGrid } from "@/components/infinite-media-grid";
 import { MobileSearch, MobileSearchField } from "@/components/header-search";
@@ -12,10 +10,12 @@ import { clampPage, feedQuery, getSearchFirstPage, searchFeed } from "@/lib/feed
 
 export const metadata: Metadata = { title: "Search" };
 
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
 export default function SearchPage({ searchParams }: PageProps<"/search">) {
   return (
-    <div className="pt-6 sm:pt-8">
-      <div className="mb-6 hidden phone:block">
+    <div className="pt-6 sm:pt-4">
+      <div className="mb-6 max-w-xl">
         <Suspense fallback={<MobileSearchField />}>
           <MobileSearch />
         </Suspense>
@@ -27,11 +27,14 @@ export default function SearchPage({ searchParams }: PageProps<"/search">) {
   );
 }
 
-async function Results({ searchParams }: Pick<PageProps<"/search">, "searchParams">) {
+const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
+
+async function Results({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
-  const feed = searchFeed(typeof sp.q === "string" ? sp.q : null, typeof sp.provider === "string" ? sp.provider : null);
-  const page = clampPage(typeof sp.page === "string" ? sp.page : null);
-  if (!feed || feed.kind !== "search") {
+  const query = str(sp.q) ?? "";
+  const feed = searchFeed(query, str(sp.provider));
+
+  if (!feed) {
     return (
       <div className="grid place-items-center py-24 text-center">
         <Search className="size-10 text-muted" strokeWidth={1.5} />
@@ -41,41 +44,37 @@ async function Results({ searchParams }: Pick<PageProps<"/search">, "searchParam
     );
   }
 
-  const query = feed.query;
-  const [{ result, providers }, platforms] = await Promise.all([getSearchFirstPage(feed, page), getTopProviders(10)]);
-  const key = feedQuery(feed);
-  const platformName = platforms.find((p) => p.id === feed.provider)?.name;
-  const platformHref = (provider: number | null) => `/search?${new URLSearchParams({ q: query, ...(provider ? { provider: String(provider) } : {}) })}`;
+  const page = clampPage(str(sp.page));
+  const [{ result, providers: providerMap }, topProviders] = await Promise.all([
+    getSearchFirstPage(feed as Extract<typeof feed, { kind: "search" }>, page),
+    getTopProviders(10),
+  ]);
+
   const chip = "flex items-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition touch:min-h-11";
-  const chipIdle = "bg-paper/70 text-ink/75 ring-1 ring-ink/5 hover:bg-paper hover:text-ink";
   const chipActive = "bg-ink text-paper shadow-md";
+  const chipIdle = "bg-paper/70 text-ink/75 ring-1 ring-ink/8 hover:bg-paper hover:text-ink";
+
   return (
     <Fragment>
       <h1 className="sr-only">Search results for {query}</h1>
       <nav aria-label="Filter by platform" className="mb-7">
-        <p className="mb-2.5 text-xs font-medium uppercase tracking-widest text-muted">Streaming on · {REGION}</p>
+        <p className="mb-2.5 text-xs font-medium uppercase tracking-widest text-muted">Streaming on</p>
         <ul className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
           <li className="shrink-0">
-            <Link href={platformHref(null)} aria-current={!feed.provider ? "page" : undefined} className={`${chip} px-4 py-2 ${!feed.provider ? chipActive : chipIdle}`}>
+            <Link href={`/search?q=${encodeURIComponent(query)}`} aria-current={!feed.provider ? "page" : undefined} className={`${chip} px-4 py-2 ${!feed.provider ? chipActive : chipIdle}`}>
               <Layers className="size-4" /> All platforms
             </Link>
           </li>
-          {platforms.map((p) => {
-            const active = p.id === feed.provider;
-            const logo = imageUrl(p.logoPath, "w92");
-            return (
-              <li key={p.id} className="shrink-0">
-                <Link href={platformHref(active ? null : p.id)} aria-current={active ? "page" : undefined} className={`${chip} p-1 pr-3.5 ${active ? chipActive : chipIdle}`}>
-                  {logo && <Image src={logo} alt="" width={28} height={28} className="size-7 rounded-full" />}
-                  <span className="max-w-32 truncate">{p.name}</span>
-                </Link>
-              </li>
-            );
-          })}
+          {topProviders.map((p) => (
+            <li key={p.id} className="shrink-0">
+              <Link href={`/search?q=${encodeURIComponent(query)}&provider=${p.id}`} aria-current={feed.provider === p.id ? "page" : undefined} className={`${chip} px-4 py-2 ${feed.provider === p.id ? chipActive : chipIdle}`}>
+                {p.name}
+              </Link>
+            </li>
+          ))}
         </ul>
       </nav>
-
-      <InfiniteMediaGrid key={`${key}&from=${result.page}`} query={key} title={platformName ? `“${query}” on ${platformName}` : `Results for “${query}”`} showType initialItems={result.items} initialProviders={providers} initialPage={result.page} totalPages={result.totalPages} emptyHint="Check the spelling, or try a shorter title." />
+      <InfiniteMediaGrid feedQuery={feedQuery(feed)} showType initialItems={result.items} initialPage={page} totalPages={result.totalPages} initialProviders={providerMap} emptyHint="Try a different title, or browse a category instead." />
     </Fragment>
   );
 }

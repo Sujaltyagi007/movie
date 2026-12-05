@@ -1,7 +1,7 @@
 # Reelio (`movie`)
 
 ## Overview
-Reelio is a Next.js App Router movie and TV discovery application powered by The Movie Database (TMDB), with direct in-app playback of public-domain feature films via the Internet Archive (`archive.org`). Users can browse trending titles, streaming-platform rows, genre tiles, movie/TV catalogs, search multi-media results, watch trailers, and stream public-domain full movies in a responsive HTML5 player.
+Reelio is a Next.js App Router movie and TV discovery application powered by The Movie Database (TMDB). Users browse trending titles, platform rows, genres, movie/TV catalogs and search, watch trailers, and play titles on `/watch/[kind]/[id]` from the server-configured media API (`MEDIA_API_URL`).
 
 ## Stack and commands
 - **Framework**: Next.js `16.4.6` (App Router, `cacheComponents: true`, `partialPrefetching: true`, Turbopack CSS loader)
@@ -18,23 +18,18 @@ Reelio is a Next.js App Router movie and TV discovery application powered by The
 ## Directory map
 - `app/` — App Router pages, layout, global styles, error and not-found boundaries
   - `app/layout.tsx` — Root shell, Google Sans font, inline pre-paint theme script, `BackgroundLines`, `Rail`, `TopBar`, phone `BottomTabBar` (outside the blurred frame) + bottom spacer, `viewport.themeColor` (light/dark), `appleWebApp` metadata; the app panel uses `overflow-clip` so the phone header can be sticky
-  - `app/manifest.ts` — Web app manifest (`/manifest.webmanifest`): standalone display, theme/splash colors from `lib/theme.ts`, icons `/icon/192`, `/icon/512`, `/icon/maskable`, shortcuts to Search/Movies/TV
+  - `app/manifest.ts` — Web app manifest (`/manifest.webmanifest`): standalone display, theme/splash colors from `lib/theme.ts`, icons `/Flickra.svg`, `/icon/192`, `/icon/512`, `/icon/maskable`, shortcuts to Search/Movies/TV
   - `app/icon.tsx` / `app/apple-icon.tsx` — Code-generated PNG app icons (`generateImageMetadata` ids `192`, `512`, `maskable`; 180px Apple icon) drawn by `lib/app-icon.tsx`
   - `app/globals.css` — Tailwind v4 import, `@theme inline` tokens, `:root` / `:root.dark` CSS variables, `.panel-surface`, keyframes
   - `app/page.tsx` — Home page (`TrendingBanner`, trending row, platform rows, movie/TV list rows, `GenreBrowse`)
   - `app/movies/page.tsx` — Movies catalog browser (`BrowseView` with `type="movie"`)
   - `app/tv/page.tsx` — TV shows catalog browser (`BrowseView` with `type="tv"`)
   - `app/search/page.tsx` — Multi-search results page (`?q=`, `?page=`)
-  - `app/api/audio/[type]/[id]/route.ts` — Audio rendition parser endpoint (`GET` parsing `#EXT-X-MEDIA:TYPE=AUDIO` from live master playlist with `/api/hls?u=` URIs)
-  - `app/api/hls/route.ts` — HLS proxy (`GET /api/hls?u=`) with HTTPS/private-IP SSRF guard, per-invocation `mint()` token injection, `.m3u8` rewriting, and binary segment passthrough
-  - `app/api/stream/[id]/route.ts` — VidSrc embed resolver (`GET` movie, `POST` movie/TV episode + automatic or manual `sub.info` subtitles)
-  - `app/api/streams/[type]/[id]/route.ts` — Resolved HLS manifest endpoint (`GET` movie/TV with `?season=&episode=`), 10m post-probe cache, `audioScore`-sorted top-4 `#EXTM3U` probes, `deadSources`, `/api/hls?u=` `sources`/`servers`, and `tracks`
-  - `app/api/sub/[id]/route.ts` — Multi-language OpenSubtitles v3 endpoint (`GET ?langs=eng,spa`, up to 3 tracks/lang, `.vtt` via `/api/subtitles/track`)
-  - `app/api/subtitles/vidsrc/route.ts` — CORS-enabled VidSrc `[{ file, label }]` JSON manifest endpoint
-  - `app/api/subtitles/track/route.ts` — CORS-enabled WebVTT track endpoint converting verified OpenSubtitles `.srt`/`.vtt` tracks via `srtToVtt`
-  - `app/api/titles/route.ts` — Paginated feed route handler (`/api/titles`)
-  - `app/movie/[id]/page.tsx` — Movie detail page (`DetailHero`, `Overview`, `WatchProviders`, `CastRow`, `MediaRow`), with the Internet Archive match streamed in separately (`PublicDomainBadge`, `MovieActions`, `PublicDomainWatch` + `MoviePlayer`)
-  - `app/tv/[id]/page.tsx` — TV show detail page (`DetailHero`, `TvEpisodePlay`, `Overview`, `WatchProviders`, `SeasonsRow`, `CastRow`, `MediaRow`)
+  - `app/api/titles/route.ts` — Paginated browse/search feed (`GET /api/titles`). The only API route left.
+  - `app/watch/[kind]/[id]/page.tsx` — Watch page: media page payload → `<StreamPlayer streams=[…]>`; movies support provider selection, TV episodes use `?season=&episode=`, anime uses independent `?episode=&audio=sub|dub` routes
+  - `app/api/stream/route.ts` — Signed, expiring HLS/media proxy; rewrites playlists and streams range-capable media bodies
+  - `app/movie/[id]/page.tsx` — Movie detail page (`DetailHero` with Play → `/watch/movie/[id]` + trailer, `Overview`, `WatchProviders`, `CastRow`, `MediaRow`)
+  - `app/tv/[id]/page.tsx` — TV detail page (`DetailHero`, `TvEpisodePlay` season/episode pickers → `/watch/tv/[id]?season=&episode=`, `Overview`, `WatchProviders`, `SeasonsRow`, `CastRow`, `MediaRow`)
   - Both detail pages export `generateStaticParams` (`getPrerenderIds(type, 30)`): trending + popular IDs are prerendered at build; other IDs serve the App Shell first and are cached after their first visit (ISR with Cache Components + Partial Prefetching)
   - `app/error.tsx` — Client error boundary for TMDB/network failures
   - `app/not-found.tsx` — Custom 404 page
@@ -50,83 +45,61 @@ Reelio is a Next.js App Router movie and TV discovery application powered by The
   - `components/banner-carousel.tsx` — Client hero carousel with autoplay, progress bar, up-next preview cards, and YouTube `<dialog>` trailer modal
   - `components/browse-filters.tsx` — Client collapsible `Filters` panel and active filter pills for `BrowseView`
   - `components/browse-view.tsx` — Shared catalog filtering/pagination view for `/movies` and `/tv`
-  - `components/detail.tsx` — Shared detail page building blocks (`BackLink`, `DetailHero`, `HeroActions` (hero button row; full-width stacked on phones), `DetailActions`, `Fact`, `Overview`, `WatchProviders`, `CastRow`, `SeasonsRow`, `DetailSkeleton`); imports player features through `features/player`
+  - `components/detail.tsx` — Shared detail page building blocks (`BackLink`, `DetailHero`, `HeroActions` (hero button row; full-width stacked on phones), `DetailActions`, `Fact`, `Overview`, `WatchProviders`, `CastRow`, `SeasonsRow`, `DetailSkeleton`); imports player features through `components/player`
   - `components/genre-browse.tsx` — Client "Browse by genre" section with Movies/TV toggle, themed genre icons, mood hints, and `"All movies"` / `"All TV shows"` link
   - `components/media-card.tsx` — Poster card linking to `/movie/[id]` or `/tv/[id]`
   - `components/media-grid.tsx` — Responsive grid (`MediaGrid`, `MediaGridSkeleton`)
   - `components/infinite-media-grid.tsx` — Client infinite-scroll grid loading next pages from `/api/titles`; merges deferred `initialProviders` (search) into the first page's cards
   - `components/media-row.tsx` — Horizontal scrolling media shelf
   - `components/row-scroller.tsx` — Client horizontal scroll controls for `MediaRow`
-- `features/player/` — Playback feature boundary; route consumers import its public API from `features/player/index.ts`
-  - `features/player/components/movie-player.tsx` — Client HTML5 `<video>` player for MP4/HLS, source/audio/subtitle selection, seeking, speed, volume, PiP, fullscreen, and keyboard shortcuts
-  - `features/player/components/movie-player-controls.tsx` and `movie-player-status.tsx` — Isolated controls/header and playback status/error UI
-  - `features/player/components/hero-player.tsx` — Client `HeroStage` context host for iframe embeds and direct player playback
-  - `features/player/components/movie-player-lazy.tsx` — Lazy-loaded player and preload entry point
-  - `features/player/components/video-play-button.tsx` — Playback trigger wired to hosted HLS with embed fallback
-  - `features/player/components/trailer-button.tsx` and `tv-episode-play.tsx` — Trailer and TV episode playback controls
-  - `features/player/hooks/use-streams.ts` — Client hook and `fetchAvailableStreams` helper for `/api/streams/[type]/[id]`
-  - `features/player/hooks/use-hls.ts` — Lazy `hls.js` attachment, recovery, quality levels, and multi-audio selection
+- `components/player/` — Playback feature boundary; consumers import from `components/player/index.ts`
+  - `components/player/components/stream-player.tsx` — Client `<video>` player over a flat `streams[]` (language × quality). Picking a language or quality = remember time → load that stream (hls.js for `.m3u8`, native for MP4 / Safari HLS) → seek back. Fatal errors fail over to the next untried stream (same language first). Persists language/quality/subtitle prefs and per-title resume position in `localStorage` (`reelio:*`)
+  - `components/player/components/stream-player-lazy.tsx` — `ssr: false` wrapper (initial pick reads `localStorage`); exported as `StreamPlayer`
+  - `components/player/components/movie-player-controls.tsx` / `movie-player-status.tsx` — Control bar, header menus and status overlays used by `StreamPlayer`
+  - `components/player/components/watch-button.tsx` — `Link` to `/watch/...` (`watchHref`)
+  - `components/player/components/hero-player.tsx`, `trailer-button.tsx`, `video-language-select.tsx` — In-hero YouTube trailer playback
+  - `components/player/components/tv-episode-play.tsx` — Season/episode selects + `WatchButton`
 - `lib/` — Shared data, catalog types, and domain helpers
   - `lib/catalog.ts` — Shared client/server types (`MediaType`, `Media`, `ProviderMap`, `MOVIE_LISTS`, `TV_LISTS`, `LISTS`), `mediaHref`, `mediaKey`, `releaseYear`, `formatRuntime`, `imageUrl`
-  - `lib/hls-token.ts` — Server-side AES-256-GCM sealing/unsealing (`sealHlsTarget`, `unsealHlsTarget`) for opaque `/api/hls?u=` tokens
   - `lib/feed.ts` — Paginated feeds for browse/search (`browseFeed`, `searchFeed`, `feedQuery`, `parseFeedQuery`, `getFeedPage`, `getSearchFirstPage`), shared by the pages and `/api/titles`
-  - `lib/resolver.ts` — Typed upstream stream resolver (`resolveRaw`, `resolveDetails`, `mint`, `invalidateMintedToken`, `resolve`) with `\u0026` config unescaping, TV `streamBase` support, 2-attempt two-hop `playerConfig`, `mintContextCache`/`mintedTokenCache`, WASM caching, host deduplication, and 10s `mint` timeout
-  - `lib/stream.ts` — VidSrc embed & list URL builders (`STREAM_MOVIE`, `STREAM_EPISODE`, `STREAM_MOVIE_LIST`, `STREAM_TV_LATEST`, `withSubtitle`)
-  - `lib/stream-sources.ts` — Pure URL validation, `/api/hls` + `.m3u8` detection, `audioScore`, `rankStreamSources`, `probeHlsSource`, and `parseAudioRenditions`
-  - `lib/streams-resolver.ts` — 10-min `Map` cache, `resolveRaw` → `MEDIA_API_URL` fallback, top-4 `#EXTM3U` probe (`deadSources`), TMDB metadata, and audio rendition loader
-  - `lib/subtitles-lookup.ts` — Bidirectional ISO 639-1/2 normalization and multi-language OpenSubtitles v3 lookup (up to 3 tracks/lang via `/api/subtitles/track`)
-  - `lib/vidsrc-subtitles.ts` — Multi-language OpenSubtitles v3 (`opensubtitles-v3.strem.io`) lookup, priority sorting (`en`, `hi`, `ta`, `te`, etc.), and public HTTPS origin resolution
   - `lib/tmdb.ts` — TMDB REST client (`tmdb`), normalization helpers (`toMedia`, `toDetails`), and `"use cache"` data loaders (`getTrending`, `getList`, `discover`, `searchMulti`, `getGenres`, `getGenreNames`, `getProviders`, `getMovie`, `getTv`, `getBannerExtras`), plus `getPrerenderIds` / `PLACEHOLDER_ID` for detail-page `generateStaticParams`
   - `lib/theme.ts` — `THEME_COLORS` (browser/status bar, match `--panel-top`) and `SPLASH_BACKGROUND`, shared by the layout, manifest and `ThemeToggle`
-  - `lib/app-icon.tsx` — `renderAppIcon` (`next/og` `ImageResponse`): lucide clapperboard on the dark gradient
-  - `lib/archive.ts` — Internet Archive public-domain feature-film matcher (`findPublicDomainMovie`, `selectPlayableSources`, `normalizeTitle`, `extractYear`, `parseDurationSeconds`)
+  - `lib/app-icon.tsx` — `renderAppIcon` (`next/og` `ImageResponse`): renders `public/Flickra.svg` on a light-tinted rounded badge
 - `next.config.ts` — Enables `cacheComponents`, `partialPrefetching`, `experimental.agentFeedback`, TMDB remote image patterns, image `qualities: [75, 90]`, and a 31-day `images.minimumCacheTTL`
 - `eslint.config.mjs` — ESLint 9 flat config with `eslint-config-next/core-web-vitals` and `eslint-config-next/typescript`
 
 ## Modules
 - **`lib/catalog.ts`**: Client-safe shared constants and helpers for normalized `Media` items, list definitions (`MOVIE_LISTS`, `TV_LISTS`), URL builders (`mediaHref`, `imageUrl`), and formatting (`releaseYear`, `formatRuntime`).
 - **`lib/tmdb.ts`**: Server-only TMDB API v3 client with exponential backoff retry (up to 5 attempts on network errors), `"use cache"` + `cacheLife` directives, and regional streaming provider lookup (`REGION` from `TMDB_REGION`, default `US`).
-- **`lib/archive.ts`**: Server-only Internet Archive client that queries `https://archive.org/advancedsearch.php` (`collection:feature_films AND mediatype:movies`) and `https://archive.org/metadata/{identifier}` with a 6s timeout (`AbortSignal.timeout(6000)`), verifies normalized title, release year (`±2` years), non-dark status, and feature-length runtime against TMDB metadata, and returns ranked MP4 stream URLs (`https://archive.org/download/...`). Up to `MAX_CANDIDATE_LOOKUPS` candidates' metadata are fetched in parallel and evaluated in search-rank order (first match wins). Cached via `"use cache"` (`cacheLife("days")`) only on successful lookups; transient failures log a warning and return `null` without caching.
-- **`features/player/components/movie-player.tsx`**: Responsive `aspect-video` client `<video>` player with adaptive controls (`sm:` breakpoints, touch + hover auto-hide), quality selection across multiple MP4 derivatives, playback speed, PiP, fullscreen, keyboard shortcuts (`Space`/`k`, `j`/`l`/arrows, `m`, `f`), automatic fallback across sources on decode/network errors, and direct Archive.org link on failure.
-- **`app/movie/[id]/page.tsx`**: Movie detail route using `components/detail.tsx` (`DetailHero`, `Overview`, `WatchProviders`, `CastRow`) + `MediaRow`, enriched with `findPublicDomainMovie` and `<MoviePlayer />` when a verified public-domain stream is available. The lookup is started but not awaited, so the hero and the rest of the page render first.
+- **`lib/streams.ts`**: Stream types and lenient response normalization.
+- **`lib/media/`**: Server-only media API client and validated configuration, sealed-payload decryption/source resolution, and separately cached sub/dub episode metadata.
+- **`lib/sign.ts` and `app/api/stream/route.ts`**: Encrypted, expiring proxy capabilities, host allowlisting, private-network checks, dynamic media API Referer, HLS rewriting and streaming/range response handling.
+- **`components/player/components/stream-player.tsx`**: see directory map. No manifest parsing, no audio-group switching, no proxy — the browser loads the API's URLs directly.
 
 ## Data flow
 1. Requests to `/`, `/movies`, `/tv`, and `/search` load normalized `Media` lists from `lib/tmdb.ts` with `"use cache"` and render `MediaRow` / `MediaGrid`. On `/search` without a platform filter, `getSearchFirstPage` returns results immediately and the per-title streaming services as a separate promise, which `InfiniteMediaGrid` merges into the cards after hydration; with a platform filter (and on `/api/titles`) providers stay on the items as before.
-2. Navigating to `/movie/[id]` awaits `getMovie(id)` from TMDB, then starts `findPublicDomainMovie({ title, releaseDate: movie.date, runtimeMinutes: movie.runtime })` without awaiting it; three `<Suspense>` boundaries (badge, hero actions with `DetailActions` as fallback, `#watch` section) await the shared promise.
-3. If `findPublicDomainMovie` finds a verified public-domain MP4 match, `app/movie/[id]/page.tsx` renders a `Free · Public Domain` badge, a `"Watch full movie"` hero action (`#watch`), and `<MoviePlayer />` streaming directly from `archive.org/download/...`; otherwise it displays the standard trailer action and `WatchProviders`.
+2. `/movie/[id]` and `/tv/[id]` render TMDB details only; Play links to `/watch/movie/[id]` or `/watch/tv/[id]?season=&episode=`.
+3. `/watch/[kind]/[id]` resolves the selected media page on the server, decrypts its sealed RSC sources, and passes proxy URLs to `StreamPlayer`. Movie provider selection re-fetches the page; anime audio routes and episode metadata are resolved independently.
 
 ## Data model
+- `Stream` (`lib/streams.ts`): `{ id, url, language, quality, height, kind: "hls" | "file", subtitles: [{ url, language, label }] }`
 - `Media` (`lib/catalog.ts`): `{ id, mediaType, title, overview, posterPath, backdropPath, rating, date, genreIds }`
 - `Details` / `MovieDetails` / `TvDetails` (`lib/tmdb.ts`): Normalized detail shapes including `genres`, `cast`, `trailerKey`, `related`, `watch` (`WatchOptions | null`), plus `runtime` for movies and `imdbId` / `seasons` / `networks` / `creators` for TV
-- `ArchiveVideoSource` (`lib/archive.ts`): `{ url, label, width, height, sizeBytes }`
-- `PublicDomainMovie` (`lib/archive.ts`): `{ identifier, title, year, archiveUrl, durationSeconds, sources }`
 
 ## API contracts
-- `GET /api/audio/[type]/[id]`: Parses `#EXT-X-MEDIA:TYPE=AUDIO` renditions from the first live master playlist and returns `{ tracks: [{ lang, name, group, isDefault, uri }] }` with `uri` rewritten through `/api/hls?u=...` (`200 { tracks: [] }` when single-audio or unavailable).
-- `GET /api/hls?u=<sealed>`: Accepts only server-sealed AES-256-GCM `/api/hls?u=` tokens (`unsealHlsTarget`), validates `https:` non-private targets, mints a per-origin token via `mint()`, rewrites `#EXTM3U` URIs into sealed `/api/hls?u=` tokens without `token=`, and streams non-playlist segments as binary `ReadableStream`.
-- `GET /api/stream/[id]`: Resolves `{ videoUrl }` for a movie ID (`STREAM_MOVIE`).
-- `POST /api/stream/[id]`: Resolves `{ videoUrl }` from JSON body `{ mediaType, imdbId, season, episode, sub }` and auto-attaches `?sub.info=` when a public HTTPS origin and IMDb subtitles exist.
-- `GET /api/streams/[type]/[id]`: Resolves `movie` or `tv` (with `?season=&episode=`) via `resolveRaw` first and `MEDIA_API_URL` fallback, caches post-probe raw results for 10 min in memory, probes top 4 for `200 + #EXTM3U` (`deadSources[]`), redacts upstream CDN hostnames (`Server 1`, etc.) and `file_name` (`null`), and returns `{ success, fallback, available, video_url, error, configured, title, imdb_id, file_name, poster, sources, servers, tracks, deadSources }` with sealed `/api/hls?u=...` URLs (`servers` aliases `sources`).
-- `GET /api/sub/[id]?langs=eng,spa`: Returns `{ id, langs, tracks: [{ id, language, label, url }] }` (up to 3 tracks per language, normalized ISO 639-2/1, with `url` pointing to `/api/subtitles/track`).
-- `GET /api/subtitles/vidsrc`: Returns CORS-enabled VidSrc subtitle JSON `[{ file, label }]` for `?id=tt...&season=...&episode=...&lang=...`.
-- `POST /api/subtitles/vidsrc`: Returns `{ tracks: [{ langCode, label }] }` from JSON `{ imdbId, season, episode }` for UI subtitle dropdowns without URL query parameters.
-- `GET /api/subtitles/track`: Returns CORS-enabled WebVTT (`text/vtt`) for `?id=tt...&track=...&season=...&episode=...`.
 - `GET /api/titles`: Paginated browse/search feed endpoint backed by `lib/feed.ts`.
-- Routes: `/`, `/movies?list=&genre=&provider=&page=`, `/tv?list=&genre=&provider=&page=`, `/search?q=&page=`, `/movie/[id]`, `/tv/[id]`.
+- Outbound: `MEDIA_API_URL/movie/{id}` (plus selected provider query) or the configured TV/anime page route; anime episode metadata uses `MEDIA_API_URL/api/episodes` without a session token.
+- Outbound media and playlist requests use `/api/stream` with an expiring encrypted capability; arbitrary hosts and private network targets are rejected.
+- Routes: `/`, `/movies?list=&genre=&provider=&page=`, `/tv?list=&genre=&provider=&page=`, `/search?q=&page=`, `/movie/[id]`, `/tv/[id]`, `/watch/movie/[id]`, `/watch/tv/[id]?season=&episode=`.
 
 ## External services and env vars
 - **TMDB API v3** (`https://api.tmdb.org/3`) & **TMDB Images** (`https://image.tmdb.org/t/p`)
-- **Internet Archive** (`https://archive.org/advancedsearch.php`, `/metadata/{identifier}`, `/download/{identifier}/...`) — no API key required
-- **OpenSubtitles v3 Stremio Addon** (`https://opensubtitles-v3.strem.io/subtitles/...`) — keyless public HTTPS subtitle lookup for VidSrc `sub.info`
 - **YouTube** (`https://www.youtube.com/watch?v=...`, `https://www.youtube.com/embed/...`) for trailer playback
-- **Environment variables** (`.env`, gitignored; all read server-side only). Active in `.env`: `TMDB_READ_ACCESS`, `MEDIA_API_URL`; the rest are listed there commented out with their defaults:
-  - `TMDB_READ_ACCESS` — TMDB v4 Read Access Token (preferred Bearer auth)
-  - `TMDB_API_KEY` — TMDB v3 API key (fallback query param auth, only read when `TMDB_READ_ACCESS` is unset; removed from `.env` because it was unused)
-  - `TMDB_REGION` — Optional ISO-3166-1 country code for watch providers and regional lists (defaults to `US`)
-  - `TMDB_API_BASE` — Optional TMDB API base URL (defaults to `https://api.tmdb.org/3`)
-  - `SITE_URL` / `NEXT_PUBLIC_SITE_URL` — Optional public HTTPS origin (`SITE_URL` preferred; read only on the server by `resolvePublicOrigin`; on Vercel the origin is detected from request headers; needed when testing VidSrc `sub.info` from `localhost`, so VidSrc can reach `/api/subtitles/vidsrc`)
-  - `MEDIA_API_URL` — Optional base URL of a hosted stream API serving `/streams/{type}/{id}` JSON `{ sources: [{ host, url, label?, language? }] }` for direct HLS playback in `MoviePlayer`
-  - `RESOLVER_DEBUG` — Optional; `1` enables server debug logs in `lib/resolver.ts` (off by default)
+- **Environment variables** (`.env`, gitignored; read server-side only):
+  - `TMDB_READ_ACCESS` (preferred) or `TMDB_API_KEY` — TMDB auth; `TMDB_REGION` (default `US`), `TMDB_API_BASE` optional
+  - `MEDIA_API_URL` — required media provider base URL; trailing slashes are normalized
+  - `HLS_PROXY_SECRET` — required (16+ characters) to encrypt expiring proxy capabilities
+  - `MEDIA_PROXY_ALLOWED_HOSTS` — optional comma-separated extra HLS/CDN hosts allowed by the proxy
 
 ## Conventions
 - Next.js 16 `cacheComponents: true` + `partialPrefetching: true`: components reading `useSearchParams` or dynamic `searchParams`/`params` are wrapped in `<Suspense>`.
@@ -146,7 +119,7 @@ Reelio is a Next.js App Router movie and TV discovery application powered by The
 - **2026-11-23**: Removed all `lib/*.test.ts` unit test files per user request.
 - **2026-11-23**: Fixed `\u0026` unescaping, `tv` `season`/`episode` gate params, host deduplication, and 10s `AbortController` `mint()` timeout in `lib/resolver.js`; updated `isHlsSourceUrl` for `/api/hls`; added `GET /api/hls` proxy route (omitting `export const runtime`/`dynamic` due to `cacheComponents: true`).
 - **2026-11-23**: Updated `/api/streams/[type]/[id]` (`lib/streams-resolver.ts`, 10m in-memory cache, `audioScore`, `deadSources`, reconciled `{ sources, servers }` with `/api/hls?u=` URLs), `hooks/use-streams.ts` (`sources ?? servers` + `/api/hls?u=` guard), `GET /api/audio/[type]/[id]`, and `GET /api/sub/[id]` (`lib/subtitles-lookup.ts`, `/api/subtitles/track` fallback).
-- **2026-11-23**: Added `apiToken` forwarding and `mintContextCache` in `lib/resolver.js`, fixed trailing-slash `Referer: https://stellarconductornexus.com/` in `lib/streams-resolver.ts` and `app/api/hls/route.ts`, and added `#EXTM3U` buffer-header detection in `app/api/hls/route.ts` for playlists served as `text/plain`.
+- **2026-11-23**: Added token forwarding and context caching to the former stream resolver, deriving its Referer from the then-configured upstream.
 - **2026-11-23**: Bound `mintContextCache` TTL to the `apiToken` JWT `exp` (~60s) and added automatic re-gate refresh via `&ctx=` (`originMetaCache`) in `lib/resolver.js` / `/api/hls` so `/api/hls` succeeds even after `apiToken` expiry or on cold instances.
 - **2026-11-23**: Added singleflight coalescing (`inFlightResolve`, `inFlightManifest`, `inFlightSubtitles`, `inFlightStreams`), WASM module caching (`wasmCache`), warmup-skip fast path in `mint()`, 60s DNS cache and binary `ReadableStream` segment passthrough in `/api/hls`, cached master audio renditions in `lib/streams-resolver.ts`, and `hls.js` VOD buffer/prefetch tuning in `hooks/use-hls.ts`.
 - **2026-11-23**: Performance pass 1: lazy-loaded `hls.js` in `hooks/use-hls.ts` and `MoviePlayer` via `components/movie-player-lazy.tsx` in `HeroStage`/`VideoPlayButton` (removes hls.js from initial detail-page JS), streamed the Internet Archive lookup on `/movie/[id]` instead of blocking the page, parallelized archive candidate metadata fetches, set `images.minimumCacheTTL` to 31 days (TMDB image paths are immutable), and lowered banner thumbnail quality to 75.
@@ -155,13 +128,14 @@ Reelio is a Next.js App Router movie and TV discovery application powered by The
 - **2026-11-23**: Phone-width polish (checked with Chrome device emulation at 390×844 and 360×780, light and dark): hero buttons stack full width on phones (`HeroActions`), "Where to watch" providers use a two-column grid with truncated names on phones, tab bar uses the short label "Upcoming". Fixed `InfiniteMediaGrid` crashing on `/search` results: a Server Component promise arrives as a thenable whose `.then()` returns undefined, so it is wrapped in `Promise.resolve()` before chaining.
 - **2026-11-23**: Cached per-origin 4h `/generate.php` tokens in-process (`mintedTokenCache` on `globalThis`, outside `manifestCache`/`sources`) with automatic `401`/`403` eviction + single re-mint retry in `/api/hls`, preventing repeated 60s `vsembed.ru` re-gating and `over-cap` errors during playback/scrubbing.
 - **2026-11-23**: Sealed `/api/hls?u=` target URLs and `ctx` with server-side AES-256-GCM (`lib/hls-token.ts`) and redacted upstream CDN hostnames (`Server 1`, etc.) and `file_name` from `/api/streams/[type]/[id]` client JSON so no upstream URLs or hosts appear in browser DevTools.
+- **2026-11-24**: Shipped the former server-side audio selection and stream-source fallback flow; those upstream-specific modules were subsequently removed.
+- **2026-11-24**: Wired multi-language subtitles (`getAllAvailableSubtitles`) and audio language metadata (`audio_language`, `audio_tracks`) from `/api/streams/[type]/[id]` through `useStreams` and `VideoPlayButton` into `MoviePlayer` (with cookie-synced `reelio_video_language` preference and `/api/streams/...?audio=` HLS switching) so users can see and select subtitle and audio languages during playback.
+
+- **2026-12-04**: Playback now resolves sealed media page payloads from `MEDIA_API_URL`, keeps page session tokens request-scoped, resolves anime episodes separately for sub/dub, and serves playlists/segments through the application proxy.
 
 ## Known gaps
-- No automated test runner or unit test files remain in the repository.
-- `findPublicDomainMovie` relies on Internet Archive metadata matching (`collection:feature_films`); if an archive item lacks year metadata or uses a substantially different title, it will not match.
-- `app/api/alive/streams/route.ts` contains a pre-existing incomplete helper without an HTTP method export.
-- `next build` currently fails on this machine with a Turbopack panic while starting the `@tailwindcss/turbopack` loader process for `app/globals.css` ("node process exited before we could connect"); `next dev` compiles it fine. Reproduces with the committed `next.config.ts`.
+- No automated test runner or unit test files.
+- Stream URLs are played by the browser directly: HLS via hls.js needs CORS on the stream host; subtitle `<track>`s must be WebVTT and same-origin or CORS-enabled.
 
 ## Last verified
-- **Date**: 2026-11-23
-- **Commit**: `281d6af` (plus `useStreams`, `hls.js`, and `MoviePlayer` HLS integration)
+- **Date**: 2026-12-04 — `tsc`, `eslint`, `next build` pass; watch page verified against a mock stream API (placeholders, Bearer key, lenient normalisation). In-browser playback not exercised.

@@ -18,6 +18,12 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
+## Media source configuration
+
+Set `MEDIA_API_URL` in the server-side `.env` file to the media provider base URL. Movie, TV, anime and episode requests use this base; anime routes support separate `sub` and `dub` selections.
+
+Set `HLS_PROXY_SECRET` to a random value of at least 16 characters for encrypted, expiring media proxy URLs. If playlists use additional CDN hosts, add their hostnames as a comma-separated `MEDIA_PROXY_ALLOWED_HOSTS` value. These settings are read only on the server.
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More

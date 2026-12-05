@@ -9,7 +9,14 @@ import { RowScroller } from "@/components/row-scroller";
 const CARD_SIZES = "(min-width: 640px) 176px, 144px";
 
 export function MediaRow({ title, items, href, showType = false, logoPath, icon }: { title: string; items: Media[]; href?: string; showType?: boolean; logoPath?: string | null; icon?: ReactNode; }) {
-  const visible = items.filter((m) => m.posterPath);
+  const seen = new Set<string>();
+  const visible = items.filter((m) => {
+    if (!m.posterPath) return false;
+    const key = `${m.mediaType}-${m.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (visible.length === 0) return null;
   const logo = imageUrl(logoPath, "w92");
 
@@ -18,8 +25,7 @@ export function MediaRow({ title, items, href, showType = false, logoPath, icon 
       <div className="mb-4 flex items-center justify-between gap-4">
         <h2 className="flex min-w-0 items-center gap-2.5 text-xl font-medium tracking-tight">
           {logo && <Image src={logo} alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg shadow-sm" />}
-          {icon}
-          <span className="truncate">{title}</span>
+          {icon} <span className="truncate">{title}</span>
         </h2>
         {href && (
           <Link href={href} className="flex shrink-0 items-center gap-0.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted transition hover:bg-paper/70 hover:text-ink">

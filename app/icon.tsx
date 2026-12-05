@@ -1,10 +1,5 @@
 import { renderAppIcon } from "@/lib/app-icon";
 
-/**
- * App icons, served at /icon/192, /icon/512 and /icon/maskable (referenced by app/manifest.ts).
- * "maskable" is full-bleed with the glyph inside the central safe zone, so Android can crop it
- * to any shape.
- */
 const ICONS = {
   "192": { size: 192, glyphScale: 0.52, cornerRadius: 0.22 },
   "512": { size: 512, glyphScale: 0.52, cornerRadius: 0.22 },

@@ -85,15 +85,7 @@ export function BrowseFilters({ region, providers, genres, clearHref }: BrowseFi
                     const logo = imageUrl(p.logoPath, "w92");
                     return (
                       <li key={p.id}>
-                        <Link
-                          href={p.href}
-                          aria-pressed={p.active}
-                          onClick={() => setOpen(false)}
-                          className={`inline-flex items-center gap-2 rounded-full p-1 pr-3 text-xs font-medium transition sm:text-sm ${p.active
-                            ? "bg-ink text-paper shadow-sm"
-                            : "bg-ink/5 text-ink/80 hover:bg-ink/10 hover:text-ink"
-                            }`}
-                        >
+                        <Link href={p.href} aria-pressed={p.active} onClick={() => setOpen(false)} className={`inline-flex items-center gap-2 rounded-full p-1 pr-3 text-xs font-medium transition sm:text-sm ${p.active ? "bg-ink text-paper shadow-sm" : "bg-ink/5 text-ink/80 hover:bg-ink/10 hover:text-ink"}`} >
                           {logo && <Image src={logo} alt="" width={24} height={24} className="size-6 rounded-full" />}
                           <span>{p.name}</span>
                         </Link>
@@ -110,15 +102,7 @@ export function BrowseFilters({ region, providers, genres, clearHref }: BrowseFi
                 <ul className="flex flex-wrap gap-1.5 sm:gap-2">
                   {genres.map((g) => (
                     <li key={g.id}>
-                      <Link
-                        href={g.href}
-                        aria-pressed={g.active}
-                        onClick={() => setOpen(false)}
-                        className={`block rounded-full px-3 py-1.5 text-xs font-medium transition sm:text-sm ${g.active
-                          ? "bg-ink text-paper shadow-sm"
-                          : "bg-ink/5 text-ink/80 hover:bg-ink/10 hover:text-ink"
-                          }`}
-                      >
+                      <Link href={g.href} aria-pressed={g.active} onClick={() => setOpen(false)} className={`block rounded-full px-3 py-1.5 text-xs font-medium transition sm:text-sm ${g.active ? "bg-ink text-paper shadow-sm" : "bg-ink/5 text-ink/80 hover:bg-ink/10 hover:text-ink"}`}>
                         {g.name}
                       </Link>
                     </li>

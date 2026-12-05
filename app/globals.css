@@ -1,32 +1,22 @@
 @import "tailwindcss";
 
-/* Theme is a `dark` class on <html>, set before paint by the script in app/layout.tsx. */
 @custom-variant dark (&:where(.dark, .dark *));
-
-/* Touch-first devices (phones/tablets) vs mouse — used where layout should depend on the
-   device, not width (a landscape phone is as wide as a small laptop). */
 @custom-variant touch (@media (pointer: coarse));
-
-/* Short screens — phones in landscape (iPhone 13 / 15 Pro: ~340px tall with Safari's bars). */
 @custom-variant short (@media (max-height: 520px));
-
-/* Phones in portrait: below `md` and not `short`. Gets the app-style chrome (sticky header +
-   bottom tab bar). Never overlaps md/lg/short, so its rules don't depend on CSS order. */
 @custom-variant phone (@media (max-width: 47.999rem) and (min-height: 521px));
 
 @theme inline {
-  --font-sans: var(--font-google-sans), ui-sans-serif, system-ui, sans-serif;
-
-  /* Theme-aware tokens (values below in :root / .dark) */
-  --color-ink: var(--ink); /* text + primary buttons */
-  --color-ink-soft: var(--ink-soft); /* primary button hover */
-  --color-paper: var(--paper); /* cards, pills, inputs; also text on ink buttons */
+  --font-sans: var(--font-google-sans),
+  ui-sans-serif,
+  system-ui,
+  sans-serif;
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-paper: var(--paper);
   --color-muted: var(--muted);
   --color-canvas: var(--canvas);
   --color-accent: var(--accent);
-  /* Fixed: cinematic surfaces (banner, movie hero) stay dark in both themes */
   --color-night: #12131f;
-
   --shadow-card: var(--shadow-card-value);
   --shadow-panel: var(--shadow-panel-value);
 
@@ -34,14 +24,230 @@
   --animate-progress: progress linear forwards;
 
   @keyframes progress {
-    from { transform: scaleX(0); }
-    to { transform: scaleX(1); }
+    from {
+      transform: scaleX(0);
+    }
+
+    to {
+      transform: scaleX(1);
+    }
   }
 
   @keyframes rise {
-    from { opacity: 0; transform: translateY(12px); }
-    to { opacity: 1; transform: translateY(0); }
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
+
+  @keyframes icon-pop {
+    0% {
+      transform: scale(1) rotate(0deg);
+    }
+
+    35% {
+      transform: scale(1.22) rotate(-8deg);
+    }
+
+    65% {
+      transform: scale(0.96) rotate(4deg);
+    }
+
+    100% {
+      transform: scale(1.1) rotate(0deg);
+    }
+  }
+
+  @keyframes icon-float {
+    0%, 100% {
+      transform: translateY(0) rotate(0deg);
+    }
+
+    50% {
+      transform: translateY(-3px) rotate(6deg);
+    }
+  }
+
+  @keyframes icon-spin-slow {
+    from {
+      transform: rotate(0deg);
+    }
+
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes player-aurora-drift {
+    0% {
+      background-position: 0% 20%;
+    }
+
+    100% {
+      background-position: 100% 80%;
+    }
+  }
+
+  @keyframes player-orbit-spin {
+    from {
+      transform: rotate(0deg);
+    }
+
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes player-pulse-core {
+    0%, 100% {
+      transform: scale(0.85);
+      opacity: 0.35;
+    }
+
+    50% {
+      transform: scale(1.15);
+      opacity: 0.1;
+    }
+  }
+
+  @keyframes player-ellipsis-dot {
+    0%, 20% {
+      opacity: 0;
+      transform: translateY(2px);
+    }
+
+    50% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes loader-bounce {
+    0%, 100% {
+      transform: translateY(0) scale(0.85);
+      opacity: 0.55;
+    }
+
+    50% {
+      transform: translateY(-5px) scale(1);
+      opacity: 1;
+    }
+  }
+
+  @keyframes free-fall {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, -18px, 0) rotate(0deg) scale(0.75);
+    }
+
+    15% {
+      opacity: 0.8;
+    }
+
+    85% {
+      opacity: 0.65;
+    }
+
+    100% {
+      opacity: 0;
+      transform: translate3d(var(--drift, 14px), 110px, 0) rotate(var(--spin, 140deg)) scale(1.05);
+    }
+  }
+}
+
+.animate-icon-float {
+  animation: icon-float 2.6s ease-in-out infinite;
+}
+
+.animate-icon-spin-slow {
+  animation: icon-spin-slow 8s linear infinite;
+}
+
+.free-fall-item {
+  animation: free-fall var(--fall-dur, 4.5s) linear var(--fall-delay, 0s) infinite;
+}
+
+.group:hover .free-fall-item {
+  animation-duration: calc(var(--fall-dur, 4.5s) * 0.55);
+  filter: brightness(1.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-icon-float,
+  .animate-icon-spin-slow,
+  .free-fall-item,
+  .loader-dot {
+    animation: none;
+  }
+}
+
+.loader-dot {
+  animation: loader-bounce 1s ease-in-out infinite;
+}
+
+.player-aurora {
+  background:
+    radial-gradient(42% 55% at 20% 25%, rgba(129, 140, 248, 0.35) 0%, transparent 70%),
+    radial-gradient(38% 50% at 80% 70%, rgba(236, 72, 153, 0.28) 0%, transparent 70%),
+    radial-gradient(40% 45% at 75% 15%, rgba(56, 189, 248, 0.25) 0%, transparent 70%);
+  background-size: 180% 180%;
+  animation: player-aurora-drift 7s ease-in-out infinite alternate;
+  filter: blur(4px);
+}
+
+.player-spinner {
+  background: conic-gradient(from 0deg, rgba(165, 180, 252, 0) 0%, rgba(165, 180, 252, 0.95) 85%, rgba(165, 180, 252, 0) 100%);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  animation: player-orbit-spin 0.9s linear infinite;
+}
+
+.player-pulse-core {
+  animation: player-pulse-core 2s ease-in-out infinite;
+}
+
+.player-ellipsis span {
+  display: inline-block;
+  opacity: 0;
+  animation: player-ellipsis-dot 1.4s ease-in-out infinite;
+}
+
+.player-ellipsis span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.player-ellipsis span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-aurora,
+  .player-spinner,
+  .player-pulse-core,
+  .player-ellipsis span {
+    animation: none;
+  }
+}
+
+/* Shared hover/focus "pop" for standalone icons across the app. */
+.icon-pop {
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease;
+}
+
+.icon-pop:hover,
+.icon-pop:focus-visible,
+.group:hover .icon-pop,
+.group:focus-visible .icon-pop {
+  animation: icon-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 :root {
@@ -96,30 +302,31 @@ body {
   font-family: var(--font-sans);
 }
 
-/* App feel on touch screens: no grey flash on tap, and no double-tap-zoom delay on controls. */
 html {
   -webkit-tap-highlight-color: transparent;
 }
-a, button, label, select, summary, [role="button"] {
+
+a,
+button,
+label,
+select,
+summary,
+[role="button"] {
   touch-action: manipulation;
 }
 
-/* Installed app (home-screen launch): no rubber-band bounce or pull-to-refresh at the page
-   edges, like a native app. Browser tabs keep their normal pull-to-refresh. */
+
 @media (display-mode: standalone) {
   html {
-    overscroll-behavior-y: none;
+    overscroll-behavior-y: none
   }
 }
 
-/* The bottom tab bar steps aside while a full-screen player or modal is open. */
 html:has(dialog[open]) [data-tab-bar],
 html:has([data-player-open]) [data-tab-bar] {
   display: none;
 }
 
-/* Glows live on a fixed layer instead of `background-attachment: fixed`, which iOS Safari
-   ignores (the glows would stretch over the whole page height and scroll away). */
 body::before {
   content: "";
   position: fixed;
@@ -133,8 +340,8 @@ body::before {
     radial-gradient(50% 50% at 0% 100%, var(--body-glow-4) 0%, transparent 70%);
 }
 
-/* iOS Safari zooms the page when focusing a field whose text is under 16px. */
 @supports (-webkit-touch-callout: none) {
+
   input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
   select,
   textarea {
@@ -142,7 +349,6 @@ body::before {
   }
 }
 
-/* The grain-free glass panel that holds the app */
 .panel-surface {
   background:
     radial-gradient(40% 35% at 92% 6%, var(--panel-glow-1) 0%, transparent 70%),
@@ -151,25 +357,18 @@ body::before {
     linear-gradient(180deg, var(--panel-top) 0%, var(--panel-mid) 55%, var(--panel-bottom) 100%);
 }
 
-/*
- * Theme switch: ThemeToggle wraps the class change in a View Transition and grows a circle
- * (clip-path on the new snapshot) out of the button. Disable the default cross-fade.
- */
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
 
-/* Lock page scroll while a modal (trailer player) is open. */
 html:has(dialog[open]),
 html:has([data-player-open]) {
   overflow: hidden;
 }
 
-/* The iPhone full-video player is `position: fixed` in place (moving it would reload the iframe).
-   A backdrop-filter / transform / filter on any ancestor would trap it inside that box instead
-   of the screen, so neutralise those on its ancestors while it's open. */
 :has([data-player-open]) {
   backdrop-filter: none !important;
   transform: none !important;
@@ -177,7 +376,6 @@ html:has([data-player-open]) {
   contain: none !important;
 }
 
-/* Subtitles in the movie player: readable on any scene, in the site font. */
 video::cue {
   font-family: var(--font-sans);
   background: rgb(0 0 0 / 0.68);
@@ -188,12 +386,16 @@ video::cue {
 .no-scrollbar {
   scrollbar-width: none;
 }
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

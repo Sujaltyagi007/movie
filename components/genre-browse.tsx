@@ -63,21 +63,14 @@ export function GenreBrowse({ movieGenres, tvGenres }: GenreBrowseProps) {
   const genres = activeType === "tv" ? tvGenres : movieGenres;
   const baseHref = activeType === "tv" ? "/tv" : "/movies";
   const allLabel = activeType === "tv" ? "All TV shows" : "All movies";
-
   if (genres.length === 0) return null;
-
   return (
     <section aria-labelledby="browse-by-genre" className="mt-12 sm:mt-14">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 id="browse-by-genre" className="text-xl font-medium tracking-tight">
-            Browse by genre
-          </h2>
-          <p className="mt-0.5 text-sm text-muted">
-            Pick a mood or category to start exploring
-          </p>
+          <h2 id="browse-by-genre" className="text-xl font-medium tracking-tight"> Browse by genre </h2>
+          <p className="mt-0.5 text-sm text-muted"> Pick a mood or category to start exploring </p>
         </div>
-
         <div className="flex flex-wrap items-center gap-3">
           {hasTv && (
             <div role="group" aria-label="Genre media type" className="inline-flex rounded-full bg-paper/75 p-1 shadow-sm ring-1 ring-ink/8 backdrop-blur">
@@ -107,15 +100,11 @@ export function GenreBrowse({ movieGenres, tvGenres }: GenreBrowseProps) {
               <Link href={`${baseHref}?genre=${genre.id}`} style={{ "--hue": hue } as React.CSSProperties} className="group relative flex items-center gap-3 overflow-hidden rounded-2xl bg-paper/85 p-3 shadow-card ring-1 ring-ink/8 backdrop-blur transition duration-200 hover:-translate-y-0.5 hover:bg-paper hover:ring-[hsl(var(--hue)_75%_55%/0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:p-3.5">
                 <span aria-hidden className="pointer-events-none absolute -right-5 -top-5 size-16 rounded-full bg-[hsl(var(--hue)_80%_55%/0.08)] transition duration-300 group-hover:scale-150 group-hover:bg-[hsl(var(--hue)_80%_55%/0.16)]" />
                 <span className="relative grid size-9 shrink-0 place-items-center rounded-xl bg-[hsl(var(--hue)_80%_52%/0.12)] text-[hsl(var(--hue)_65%_42%)] transition duration-200 group-hover:scale-105 dark:bg-[hsl(var(--hue)_80%_60%/0.18)] dark:text-[hsl(var(--hue)_85%_72%)] sm:size-10">
-                  <Icon className="size-4.5 sm:size-5" strokeWidth={1.9} />
+                  <Icon className="icon-pop size-4.5 sm:size-5" strokeWidth={1.9} />
                 </span>
                 <span className="relative min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-ink sm:text-[15px]">
-                    {genre.name}
-                  </span>
-                  <span className="block truncate text-xs text-muted">
-                    {hint}
-                  </span>
+                  <span className="block truncate text-sm font-medium text-ink sm:text-[15px]"> {genre.name} </span>
+                  <span className="block truncate text-xs text-muted"> {hint} </span>
                 </span>
                 <ChevronRight aria-hidden className="relative hidden size-4 shrink-0 text-muted/70 transition duration-200 group-hover:translate-x-0.5 group-hover:text-ink sm:block" />
               </Link>

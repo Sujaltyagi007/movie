@@ -7,21 +7,28 @@ export const NAV_ITEMS = [
   { href: "/", label: "Home", key: "home" },
   { href: "/movies", label: "Movies", key: "movies" },
   { href: "/tv", label: "TV Shows", key: "tv" },
-  { href: "/movies?list=upcoming", label: "Coming Soon", key: "upcoming" },
+  { href: "/anime", label: "Anime", key: "anime" },
+  { href: "/sports", label: "Sports", key: "sports" },
+  { href: "/sparks", label: "Sparks", key: "sparks" },
+  { href: "/categories", label: "Categories", key: "categories" },
+  { href: "/my-space", label: "My Space", key: "my-space" },
 ] as const;
 
 type NavKey = (typeof NAV_ITEMS)[number]["key"];
 
-/** Every app section: the text nav items plus Search (which only the rail and tab bar show). */
 export type DestinationKey = NavKey | "search";
 
-/** Which section the current URL belongs to (detail pages count as their catalog). */
 export function activeNavKey(pathname: string, list: string | null): DestinationKey | undefined {
   if (pathname === "/") return "home";
   if (pathname === "/search") return "search";
-  if (pathname === "/movies") return list === "upcoming" ? "upcoming" : "movies";
+  if (pathname === "/movies") return list === "upcoming" ? "movies" : "movies";
   if (pathname.startsWith("/movie/")) return "movies";
   if (pathname === "/tv" || pathname.startsWith("/tv/")) return "tv";
+  if (pathname === "/anime") return "anime";
+  if (pathname === "/sports") return "sports";
+  if (pathname === "/sparks") return "sparks";
+  if (pathname === "/categories") return "categories";
+  if (pathname === "/my-space") return "my-space";
   return undefined;
 }
 
@@ -46,12 +53,9 @@ export function NavLinks({ variant }: { variant: Variant }) {
   return <NavLinkList variant={variant} activeKey={activeNavKey(pathname, params.get("list"))} />;
 }
 
-/** Small pulsing dot shown while a link's navigation is pending (must render inside a <Link>). */
 export function PendingDot() {
   const { pending } = useLinkStatus();
-  return (
-    <span aria-hidden className={`absolute right-1 top-1 size-1.5 rounded-full bg-accent transition-opacity ${pending ? "animate-pulse opacity-100" : "opacity-0"}`} />
-  );
+  return (<span aria-hidden className={`absolute right-1 top-1 size-1.5 rounded-full bg-accent transition-opacity ${pending ? "animate-pulse opacity-100" : "opacity-0"}`} />);
 }
 export function NavLinkList({ variant, activeKey }: { variant: Variant; activeKey?: DestinationKey }) {
   const s = STYLES[variant];

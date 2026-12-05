@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "fixture-output/**",
     "next-env.d.ts",
   ]),
 ]);

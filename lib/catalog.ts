@@ -33,10 +33,12 @@ export function isListKey<T extends MediaType>(type: T, value: unknown): value i
 
 export function mediaHref(item: Pick<Media, "id" | "mediaType">) { return `/${item.mediaType}/${item.id}` }
 
-/** Unique key for a title across movies and TV (ids overlap between the two). */
+export function watchHref(type: MediaType, id: number | string, season?: number, episode?: number) {
+  return type === "tv" ? `/watch/tv/${id}?season=${season ?? 1}&episode=${episode ?? 1}` : `/watch/movie/${id}`;
+}
+
 export function mediaKey(item: Pick<Media, "id" | "mediaType">) { return `${item.mediaType}-${item.id}` }
 
-/** Streaming services per title, keyed by `mediaKey`. */
 export type ProviderMap = Record<string, NonNullable<Media["providers"]>>;
 
 export function releaseYear(date: string | undefined) { return date ? date.slice(0, 4) : "TBA" }
@@ -47,7 +49,7 @@ export function formatRuntime(minutes: number | null | undefined) {
   return h ? `${h}h ${minutes % 60}m` : `${minutes}m`;
 }
 
-const IMAGE_BASE = "https://image.tmdb.org/t/p";
+const IMAGE_BASE = (process.env.NEXT_PUBLIC_TMDB_IMAGE_BASE || process.env.TMDB_IMAGE_BASE || "").replace(/\/+$/, "");
 export type ImageSize = "w92" | "w154" | "w185" | "w300" | "w342" | "w500" | "w780" | "w1280" | "original";
 
 export function imageUrl(path: string | null | undefined, size: ImageSize) {

@@ -1,0 +1,246 @@
+import Hls from "hls.js";
+import type { StreamSource } from "@/lib/streams";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import type { AudioOption, QualityOption, SubtitleOption } from "./types";
+import { readPrefs, writePrefs } from "./utils";
+
+export type PendingSwitch = { readonly time: number; readonly play: boolean };
+
+export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onReady, onFatal }: {
+  videoRef: RefObject<HTMLVideoElement | null>;
+  source: StreamSource | undefined;
+  retryKey: number;
+  pendingSwitchRef: RefObject<PendingSwitch | null>;
+  onReady: () => void;
+  onFatal: (reason?: string) => void;
+}) {
+  const hlsRef = useRef<Hls | null>(null);
+  const lastSubIdRef = useRef<number>(0);
+  const wasPlayingOnAudioSwitchRef = useRef(false);
+
+  const [audioTracks, setAudioTracks] = useState<readonly AudioOption[]>([]);
+  const [activeAudioId, setActiveAudioId] = useState(0);
+  const [subtitleTracks, setSubtitleTracks] = useState<readonly SubtitleOption[]>([]);
+  const [activeSubtitleId, setActiveSubtitleId] = useState(-1);
+  const [qualityLevels, setQualityLevels] = useState<readonly QualityOption[]>([]);
+  const [activeQualityId, setActiveQualityId] = useState(-1);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video === null || source === undefined) return;
+
+    if (hlsRef.current !== null) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+
+    let appliedAudioPref = false;
+    let appliedSubPref = false;
+
+    if (source.kind === "hls" && Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        startFragPrefetch: true,
+        maxBufferLength: 30,
+        maxMaxBufferLength: 120,
+        backBufferLength: 30,
+        abrMaxWithRealBitrate: true,
+        abrBandWidthFactor: 0.7,
+        abrBandWidthUpFactor: 0.5,
+        abrEwmaDefaultEstimate: 3_000_000,
+        manifestLoadingTimeOut: 8_000,
+        fragLoadingTimeOut: 10_000,
+        fragLoadingMaxRetry: 3,
+      });
+      hlsRef.current = hls;
+
+      const syncAudio = (): void => {
+        const opts = hls.audioTracks.map((t, i) => ({
+          id: i,
+          name: t.name || t.lang?.toUpperCase() || `Audio ${i + 1}`,
+          lang: t.lang ?? "",
+        }));
+        setAudioTracks(opts);
+
+        if (!appliedAudioPref && opts.length > 1) {
+          appliedAudioPref = true;
+          const pref = readPrefs().audioLang?.toLowerCase();
+          if (pref) {
+            const match = opts.find((o) => o.lang.toLowerCase().startsWith(pref) || o.name.toLowerCase().includes(pref));
+            if (match && match.id !== hls.audioTrack) hls.audioTrack = match.id;
+          }
+        }
+        setActiveAudioId(hls.audioTrack);
+      };
+
+      const syncSubs = (): void => {
+        const opts = hls.subtitleTracks.map((t, i) => ({
+          id: i,
+          name: t.name || t.lang?.toUpperCase() || `Subtitle ${i + 1}`,
+          lang: t.lang ?? "",
+        }));
+        setSubtitleTracks(opts);
+
+        if (!appliedSubPref && opts.length > 0) {
+          appliedSubPref = true;
+          const pref = readPrefs().subtitleLang?.toLowerCase();
+          if (pref === "off") {
+            hls.subtitleTrack = -1;
+            hls.subtitleDisplay = false;
+          } else if (pref) {
+            const match = opts.find((o) => o.lang.toLowerCase().startsWith(pref) || o.name.toLowerCase().includes(pref));
+            if (match) {
+              hls.subtitleTrack = match.id;
+              hls.subtitleDisplay = true;
+            }
+          }
+        }
+        setActiveSubtitleId(hls.subtitleTrack);
+      };
+
+      const syncLevels = (): void => {
+        setQualityLevels(
+          hls.levels
+            .map((lvl, i) => ({
+              id: i,
+              height: lvl.height || 0,
+              label: lvl.height ? `${lvl.height}p` : `Level ${i + 1}`,
+            }))
+            .sort((a, b) => b.height - a.height),
+        );
+        setActiveQualityId(hls.currentLevel);
+      };
+
+      let networkRetries = 0;
+      let mediaRetries = 0;
+
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        networkRetries = 0;
+        mediaRetries = 0;
+        onReady();
+        syncLevels();
+        syncAudio();
+        syncSubs();
+        hls.subtitleDisplay = hls.subtitleTrack >= 0;
+
+        const pending = pendingSwitchRef.current;
+        if (pending) {
+          pendingSwitchRef.current = null;
+          if (pending.time > 0) video.currentTime = pending.time;
+          if (pending.play) void video.play().catch(() => undefined);
+        }
+      });
+      hls.on(Hls.Events.FRAG_BUFFERED, () => {
+        networkRetries = 0;
+        mediaRetries = 0;
+      });
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, syncAudio);
+      hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_e, data) => {
+        setActiveAudioId(data.id);
+        if (wasPlayingOnAudioSwitchRef.current) {
+          wasPlayingOnAudioSwitchRef.current = false;
+          if (video.paused) void video.play().catch(() => undefined);
+        }
+      });
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, syncSubs);
+      hls.on(Hls.Events.SUBTITLE_TRACK_SWITCH, (_e, data) => setActiveSubtitleId(data.id));
+      hls.on(Hls.Events.LEVEL_SWITCHED, () => {
+        setActiveQualityId(hls.autoLevelEnabled ? -1 : hls.currentLevel);
+      });
+      hls.on(Hls.Events.ERROR, (_e, data) => {
+        if (!data.fatal) return;
+        console.error("[WatchPlayer] fatal HLS error:", {
+          type: data.type,
+          details: data.details,
+          reason: data.reason,
+          code: data.response?.code,
+          url: data.url,
+        });
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+          networkRetries += 1;
+          hls.startLoad();
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+          mediaRetries += 1;
+          hls.recoverMediaError();
+        } else {
+          const msg =
+            data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR
+              ? "Your browser does not support this stream's video codec (HEVC/H.265)."
+              : `${data.details}${data.response?.code ? ` (HTTP ${data.response.code})` : ""}`;
+          onFatal(msg);
+        }
+      });
+
+      hls.loadSource(source.manifestUrl);
+      hls.attachMedia(video);
+    } else {
+      video.src = source.manifestUrl;
+    }
+
+    return () => {
+      if (hlsRef.current !== null) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, retryKey]);
+
+  const selectAudio = useCallback((id: number): void => {
+    if (hlsRef.current !== null) {
+      const video = videoRef.current;
+      wasPlayingOnAudioSwitchRef.current = Boolean(video && !video.paused);
+      hlsRef.current.audioTrack = id;
+      setActiveAudioId(id);
+      const track = hlsRef.current.audioTracks[id];
+      const lang = track?.lang || track?.name;
+      if (lang) writePrefs({ audioLang: lang.slice(0, 3) });
+      if (video && wasPlayingOnAudioSwitchRef.current) {
+        // Keep playback moving smoothly across the audio buffer swap
+        queueMicrotask(() => {
+          if (video.paused) void video.play().catch(() => undefined);
+        });
+      }
+    }
+  }, [videoRef]);
+
+  const selectSubtitle = useCallback((id: number): void => {
+    if (hlsRef.current !== null) {
+      if (id >= 0) lastSubIdRef.current = id;
+      hlsRef.current.subtitleTrack = id;
+      hlsRef.current.subtitleDisplay = id >= 0;
+      setActiveSubtitleId(id);
+      if (id < 0) {
+        writePrefs({ subtitleLang: "off" });
+      } else {
+        const track = hlsRef.current.subtitleTracks[id];
+        const lang = track?.lang || track?.name;
+        if (lang) writePrefs({ subtitleLang: lang.slice(0, 3) });
+      }
+    }
+  }, []);
+
+  const toggleSubtitles = useCallback((): boolean => {
+    if (subtitleTracks.length === 0) return false;
+    if (activeSubtitleId >= 0) {
+      selectSubtitle(-1);
+      return false;
+    }
+    const target = subtitleTracks.find((s) => s.id === lastSubIdRef.current)?.id ?? subtitleTracks[0].id;
+    selectSubtitle(target);
+    return true;
+  }, [activeSubtitleId, selectSubtitle, subtitleTracks]);
+
+  const selectQuality = useCallback((id: number): void => {
+    if (hlsRef.current !== null) {
+      hlsRef.current.currentLevel = id;
+      setActiveQualityId(id);
+    }
+  }, []);
+
+  return {
+    audioTracks, activeAudioId, subtitleTracks, activeSubtitleId, qualityLevels, activeQualityId,
+    selectAudio, selectSubtitle, toggleSubtitles, selectQuality,
+  };
+}

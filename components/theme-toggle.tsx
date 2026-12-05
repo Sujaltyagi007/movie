@@ -1,7 +1,7 @@
 "use client";
 import { Moon, Sun } from "lucide-react";
-import { useEffect, useRef, useSyncExternalStore } from "react";
 import { THEME_COLORS } from "@/lib/theme";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "theme";
 const REVEAL_MS = 900;
@@ -15,17 +15,12 @@ const isDarkNow = () => document.documentElement.classList.contains("dark");
 
 function applyTheme(dark: boolean) {
   document.documentElement.classList.toggle("dark", dark);
-  try {
-    localStorage.setItem(STORAGE_KEY, dark ? "dark" : "light");
-  } catch { }
+  try { localStorage.setItem(STORAGE_KEY, dark ? "dark" : "light") } catch { }
 }
 
 export function ThemeToggle() {
   const dark = useSyncExternalStore(subscribe, isDarkNow, () => false);
   const buttonRef = useRef<HTMLButtonElement>(null);
-
-  // The layout's theme-color tags follow the system theme; point them at the in-app choice so
-  // the browser / status bar matches the page.
   useEffect(() => {
     const color = dark ? THEME_COLORS.dark : THEME_COLORS.light;
     document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute("content", color));
@@ -55,8 +50,8 @@ export function ThemeToggle() {
   return (
     <button ref={buttonRef} type="button" onClick={toggle} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"} aria-pressed={dark}
       className="relative grid size-10 touch:size-11 place-items-center overflow-hidden rounded-full bg-ink text-paper shadow-md transition hover:bg-ink-soft">
-      <Sun className={`absolute size-4.5 transition duration-500 ${dark ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0"}`} strokeWidth={1.9} />
-      <Moon className={`absolute size-4.5 transition duration-500 ${dark ? "rotate-90 scale-50 opacity-0" : "rotate-0 scale-100 opacity-100"}`} strokeWidth={1.9} />
+      <Sun className={`icon-pop absolute size-4.5 transition duration-500 ${dark ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0"}`} strokeWidth={1.9} />
+      <Moon className={`icon-pop absolute size-4.5 transition duration-500 ${dark ? "rotate-90 scale-50 opacity-0" : "rotate-0 scale-100 opacity-100"}`} strokeWidth={1.9} />
     </button>
   );
 }

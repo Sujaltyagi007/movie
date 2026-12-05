@@ -83,7 +83,7 @@ export function BannerCarousel({ slides }: { slides: BannerSlide[] }) {
         const dx = e.changedTouches[0].clientX - touchStartX.current;
         touchStartX.current = null;
         if (Math.abs(dx) > 50) (dx < 0 ? next : prev)();
-      }} className="relative h-140 overflow-hidden rounded-[28px] bg-night text-white shadow-panel outline-accent focus-visible:outline-2 focus-visible:outline-offset-4 sm:h-150 lg:h-[min(680px,78vh)]">
+      }} className="relative aspect-[4/5] overflow-hidden rounded-[28px] bg-night text-white shadow-panel outline-accent focus-visible:outline-2 focus-visible:outline-offset-4 sm:aspect-auto sm:h-150 lg:h-[min(680px,78vh)]">
       {slides.map((s, i) =>
         mounted.has(i) ? (
           <div key={s.id} aria-hidden className={`absolute inset-0 transition-[opacity,transform] ease-out ${i === index ? "scale-100 opacity-100 duration-[1000ms,7000ms]" : "scale-105 opacity-0 duration-1000"}`}>
@@ -99,16 +99,12 @@ export function BannerCarousel({ slides }: { slides: BannerSlide[] }) {
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 text-xs font-medium ring-1 ring-white/20 backdrop-blur">
             <Flame className="size-3.5 text-orange-400" />#{index + 1} Trending today
           </span>
-
           {slide.logo ? (
             <Fragment>
               <h2 className="sr-only">{slide.title}</h2>
               <Image src={slide.logo.src} alt="" width={slide.logo.width} height={slide.logo.height} sizes="420px" quality={90} className="mt-5 h-auto max-h-24 w-auto max-w-[min(420px,85%)] object-contain object-left brightness-0 invert drop-shadow-[0_4px_16px_rgb(0_0_0/0.5)] sm:max-h-28" />
             </Fragment>
-          ) : (
-            <h2 className="mt-4 text-4xl font-medium leading-tight tracking-tight sm:text-5xl">{slide.title}</h2>
-          )}
-
+          ) : (<h2 className="mt-4 text-4xl font-medium leading-tight tracking-tight sm:text-5xl">{slide.title}</h2>)}
           <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/80">
             {slide.rating > 0 ? (
               <span className="flex items-center gap-1 font-medium text-white">
@@ -118,11 +114,7 @@ export function BannerCarousel({ slides }: { slides: BannerSlide[] }) {
             ) : (
               <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium">New</span>
             )}
-            {meta.map((m) => (
-              <span key={m} className="flex items-center gap-3 before:size-1 before:rounded-full before:bg-white/40">
-                {m}
-              </span>
-            ))}
+            {meta.map((m) => (<span key={m} className="flex items-center gap-3 before:size-1 before:rounded-full before:bg-white/40"> {m} </span>))}
             {slide.genres.length > 0 && (
               <span className="flex items-center gap-3 before:size-1 before:rounded-full before:bg-white/40 max-sm:basis-full max-sm:before:hidden">
                 {slide.genres.join(", ")}
@@ -198,7 +190,7 @@ export function BannerCarousel({ slides }: { slides: BannerSlide[] }) {
               <X className="size-5" />
             </button>
             <div className="aspect-video overflow-hidden rounded-2xl bg-black shadow-2xl">
-              <iframe src={`https://www.youtube-nocookie.com/embed/${trailer.trailerKey}?autoplay=1&rel=0`} title={`${trailer.title} trailer`} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="size-full" />
+              <iframe src={`${(process.env.NEXT_PUBLIC_YOUTUBE_EMBED_BASE || "").replace(/\/+$/, "")}/${trailer.trailerKey}?autoplay=1&rel=0`} title={`${trailer.title} trailer`} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="size-full" />
             </div>
           </div>
         )}

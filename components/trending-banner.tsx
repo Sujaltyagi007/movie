@@ -1,39 +1,37 @@
+import { imageUrl, releaseYear } from "@/lib/catalog";
+import { getBannerExtras, getGenreNames, getTrending } from "@/lib/tmdb";
 import { BannerCarousel, type BannerSlide } from "@/components/banner-carousel";
-import { getBannerExtras, getGenreNames, getTrending, imageUrl, releaseYear } from "@/lib/tmdb";
 
 const SLIDE_COUNT = 6;
 
 export async function TrendingBanner() {
-  const [trending, genreNames] = await Promise.all([
-    getTrending("all", "day").catch((error) => {
-      console.error("[home] banner skipped:", error instanceof Error ? error.message : error);
-      return [];
-    }),
-    getGenreNames().catch(() => ({}) as Record<number, string>),
-  ]);
-  const top = trending.filter((m) => m.backdropPath && m.overview).slice(0, SLIDE_COUNT);
-  const extras = await Promise.all(top.map((m) => getBannerExtras(m.mediaType, m.id).catch(() => null)));
+  const [trending, genreNames] = await Promise.all([getTrending("all", "day"), getGenreNames()]);
+  const picks = trending.filter((m) => m.backdropPath).slice(0, SLIDE_COUNT);
+  if (picks.length === 0) return null;
 
-  const slides: BannerSlide[] = top.map((item, i) => {
+  const extras = await Promise.all(picks.map((m) => getBannerExtras(m.mediaType, m.id)));
+
+  const slides: BannerSlide[] = picks.map((m, i) => {
     const extra = extras[i];
-    const logo = extra?.logo;
+    const backdrop = imageUrl(m.backdropPath, "original");
+    const thumb = imageUrl(m.backdropPath, "w780");
+    const logo = extra.logo ? imageUrl(extra.logo.path, "w500") : null;
     return {
-      id: item.id,
-      mediaType: item.mediaType,
-      title: item.title,
-      overview: item.overview,
-      backdrop: imageUrl(item.backdropPath, "original")!,
-      thumb: imageUrl(item.backdropPath, "w780")!,
-      logo: logo ? { ...logo, src: imageUrl(logo.path, logo.path.endsWith(".svg") ? "w500" : "original")! } : null,
-      year: releaseYear(item.date),
-      rating: item.rating,
-      runtime: extra?.runtime ?? null,
-      genres: (extra?.genres ?? item.genreIds.map((id) => genreNames[id]).filter(Boolean)).slice(0, 3),
-      trailerKey: extra?.trailerKey ?? null,
+      id: m.id,
+      mediaType: m.mediaType,
+      title: m.title,
+      overview: m.overview,
+      backdrop: backdrop ?? "",
+      thumb: thumb ?? backdrop ?? "",
+      logo: logo && extra.logo ? { src: logo, width: extra.logo.width, height: extra.logo.height } : null,
+      year: releaseYear(m.date),
+      rating: m.rating,
+      runtime: extra.runtime,
+      genres: extra.genres.length ? extra.genres : m.genreIds.map((id) => genreNames[id]).filter(Boolean),
+      trailerKey: extra.trailerKey,
     };
   });
 
-  if (slides.length === 0) return null;
   return <BannerCarousel slides={slides} />;
 }
 

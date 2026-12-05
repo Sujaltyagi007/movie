@@ -1,18 +1,16 @@
-import type { NextRequest } from "next/server";
 import { clampPage, getFeedPage, parseFeedQuery } from "@/lib/feed";
+import { discoverAnime } from "@/lib/tmdb";
 
-export async function GET(request: NextRequest) {
-  const params = request.nextUrl.searchParams;
-  const feed = parseFeedQuery(params);
-  if (!feed) return Response.json({ error: "Unknown list" }, { status: 400 });
+export async function GET(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const page = clampPage(url.searchParams.get("page"));
 
-  try {
-    const page = await getFeedPage(feed, clampPage(params.get("page")));
-    return Response.json(page, {
-      headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=3600" },
-    });
-  } catch (error) {
-    console.error("Titles API error:", error);
-    return Response.json({ error: "Couldn't load more titles" }, { status: 502 });
-  }
+  const tag = url.searchParams.get("tag");
+  if (tag === "anime") return Response.json(await discoverAnime(page));
+
+  const feed = parseFeedQuery(url.searchParams);
+  if (!feed) return Response.json({ items: [], page: 1, totalPages: 1 });
+
+  const result = await getFeedPage(feed, page);
+  return Response.json(result);
 }

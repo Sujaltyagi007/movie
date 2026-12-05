@@ -1,5 +1,6 @@
 "use client";
-import { LoaderCircle, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { Loader } from "@/components/loader";
 import { useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -21,9 +22,7 @@ export function MobileSearch() {
 }
 
 export function MobileSearchField({ initialQuery = "" }: { initialQuery?: string }) {
-  return (
-    <SearchForm initialQuery={initialQuery} inputId="page-search" autoFocus={!initialQuery} className="hidden items-center gap-2 rounded-2xl border border-paper bg-paper px-4 py-2 shadow-card phone:flex" />
-  );
+  return <SearchForm initialQuery={initialQuery} inputId="page-search" autoFocus={!initialQuery} className="flex items-center gap-2 rounded-2xl border border-paper bg-paper px-4 py-2 shadow-card" />
 }
 
 function SearchForm({ initialQuery, inputId, className, autoFocus = false }: { initialQuery: string; inputId: string; className: string; autoFocus?: boolean }) {
@@ -46,14 +45,8 @@ function SearchForm({ initialQuery, inputId, className, autoFocus = false }: { i
 
   return (
     <form role="search" onSubmit={(e) => { e.preventDefault(); submit(); }} className={className}>
-      {pending ? (
-        <LoaderCircle className="size-4 shrink-0 animate-spin text-muted" />
-      ) : (
-        <Search className="size-4 shrink-0 text-muted" strokeWidth={1.75} />
-      )}
-      <label htmlFor={inputId} className="sr-only">
-        Search movies
-      </label>
+      {pending ? (<Loader size="sm" label="Searching" className="shrink-0" />) : (<Search className="size-4 shrink-0 text-muted" strokeWidth={1.75} />)}
+      <label htmlFor={inputId} className="sr-only"> Search movies </label>
       <input ref={inputRef} id={inputId} type="search" value={value} onChange={(e) => setValue(e.target.value)} autoFocus={autoFocus} placeholder="Search movies & TV…" autoComplete="off" enterKeyHint="search" className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden" />
       {value && (
         <button type="button" onClick={clear} aria-label="Clear search" className="grid size-6 shrink-0 place-items-center rounded-full text-muted transition hover:bg-ink/5 hover:text-ink touch:size-9">
