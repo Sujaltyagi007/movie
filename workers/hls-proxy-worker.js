@@ -14,6 +14,13 @@ const CORS_HEADERS = {
     "Content-Length, Content-Range, Accept-Ranges, Content-Type, X-Final-Url, X-Upstream-Cookies",
 };
 
+function forward(location) {
+  return new Response(null, {
+    status: 307,
+    headers: { ...CORS_HEADERS, Location: location },
+  });
+}
+
 function toBase64Url(bytes) {
   let bin = "";
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -179,7 +186,7 @@ const worker = {
     if (reqUrl.pathname === "/api/hls/f") {
       const textBase = (env.TEXT_FALLBACK_BASE || "").trim().replace(/\/+$/, "");
       if (textBase) {
-        return Response.redirect(`${textBase}/api/hls/f?t=${encodeURIComponent(t)}`, 307);
+        return forward(`${textBase}/api/hls/f?t=${encodeURIComponent(t)}`);
       }
       const reqHeaders = {
         "User-Agent": CHROME_UA,
@@ -213,7 +220,7 @@ const worker = {
     if (reqUrl.pathname === "/api/hls/p") {
       const textBase = (env.TEXT_FALLBACK_BASE || "").trim().replace(/\/+$/, "");
       if (textBase) {
-        return Response.redirect(`${textBase}/api/hls/p?t=${encodeURIComponent(t)}`, 307);
+        return forward(`${textBase}/api/hls/p?t=${encodeURIComponent(t)}`);
       }
       const up = await fetch(tok.u, {
         headers: {
@@ -255,7 +262,7 @@ const worker = {
       if (!up.ok && up.status !== 206) {
         const textBase = (env.TEXT_FALLBACK_BASE || "").trim().replace(/\/+$/, "");
         if (textBase) {
-          return Response.redirect(`${textBase}/api/hls/s?t=${encodeURIComponent(t)}&d=1`, 307);
+          return forward(`${textBase}/api/hls/s?t=${encodeURIComponent(t)}&d=1`);
         }
         return new Response(`upstream ${up.status}`, { status: 502, headers: CORS_HEADERS });
       }

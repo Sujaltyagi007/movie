@@ -3,6 +3,8 @@ import { decryptSealedPayload } from "./media/decrypt";
 import { fetchUpstreamText, getMediaBaseUrl, getMediaReferer } from "./hls-proxy";
 
 const GENERIC_M3U8_RE = /https?:\/\/[^"'\s<>\\]+\.m3u8(?:\?[^"'\s<>\\]*)?/i;
+const THUMBNAIL_PATH_RE = /\/(?:tiles?|sprites?|thumb(?:nails?)?|storyboards?|previews?|iframes?)(?:\/|\.|$)/i;
+const IMAGE_FILE_RE = /\.(?:png|jpe?g|webp)(?:[?#]|$)/i;
 const TTL_MS = 45_000;
 const SESSION_TTL_MS = 20_000;
 const RACE_DEADLINE_MS = 3_200;
@@ -117,7 +119,11 @@ function pickHlsStreams(streams: readonly SealedStream[] | undefined): readonly 
   if (!streams || streams.length === 0) return [];
   const hls = streams.filter(
     (s): s is SealedStream & { readonly url: string } =>
-      typeof s.url === "string" && s.url.length > 0 && (s.type === "hls" || !s.type),
+      typeof s.url === "string" &&
+      s.url.length > 0 &&
+      (s.type === "hls" || !s.type) &&
+      !THUMBNAIL_PATH_RE.test(s.url) &&
+      !IMAGE_FILE_RE.test(s.url),
   );
   return [...hls].sort((a, b) => {
     const aEn = !a.language || /^(original|eng|en)/i.test(a.language) ? 0 : 1;

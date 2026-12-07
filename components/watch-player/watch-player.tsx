@@ -334,8 +334,7 @@ export function WatchPlayer({
           title={title ?? "Video Player"}
           allowFullScreen
           referrerPolicy="origin"
-          allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"
+          allow="autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write"
           className="h-full w-full border-0 bg-black"
         />
       </div>
