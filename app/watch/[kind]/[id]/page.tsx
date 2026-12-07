@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 import { getMovie, getTv } from "@/lib/tmdb";
 import { BackLink } from "@/components/detail";
-import { buildProxyUrl, getMediaBaseUrl } from "@/lib/hls-proxy";
+import { buildProxyUrl, getMediaBaseUrl, getMediaReferer } from "@/lib/hls-proxy";
 import type { StreamSource } from "@/lib/streams";
 import { resolveManifests } from "@/lib/vidly-resolve";
 import { WatchPlayer } from "@/components/watch-player";
@@ -81,7 +81,7 @@ async function Watch({ params, searchParams }: Params) {
     providerId: s.providerId,
     label: s.label,
     kind: "hls",
-    manifestUrl: s.url ? buildProxyUrl(s.url, "m") : "",
+    manifestUrl: s.url ? buildProxyUrl(s.url, "m", getMediaReferer(), s.cookie ? { cookie: s.cookie } : undefined) : "",
     resolvedAt: s.resolvedAt,
   }));
   const directEmbedUrl = `${getMediaBaseUrl()}/${

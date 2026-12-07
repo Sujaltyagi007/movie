@@ -3,8 +3,6 @@ import { decryptSealedPayload } from "./media/decrypt";
 import { fetchUpstreamText, getMediaBaseUrl, getMediaReferer } from "./hls-proxy";
 
 const GENERIC_M3U8_RE = /https?:\/\/[^"'\s<>\\]+\.m3u8(?:\?[^"'\s<>\\]*)?/i;
-const THUMBNAIL_PATH_RE = /\/(?:tiles?|sprites?|thumb(?:nails?)?|storyboards?|previews?|iframes?)(?:\/|\.|$)/i;
-const IMAGE_FILE_RE = /\.(?:png|jpe?g|webp)(?:[?#]|$)/i;
 const TTL_MS = 45_000;
 const SESSION_TTL_MS = 20_000;
 const RACE_DEADLINE_MS = 3_200;
@@ -36,6 +34,7 @@ export type ResolvedServer = {
   readonly providerId: string;
   readonly label: string;
   readonly url: string;
+  readonly cookie?: string;
   readonly resolvedAt: number;
 };
 
@@ -119,11 +118,7 @@ function pickHlsStreams(streams: readonly SealedStream[] | undefined): readonly 
   if (!streams || streams.length === 0) return [];
   const hls = streams.filter(
     (s): s is SealedStream & { readonly url: string } =>
-      typeof s.url === "string" &&
-      s.url.length > 0 &&
-      (s.type === "hls" || !s.type) &&
-      !THUMBNAIL_PATH_RE.test(s.url) &&
-      !IMAGE_FILE_RE.test(s.url),
+      typeof s.url === "string" && s.url.length > 0 && (s.type === "hls" || !s.type),
   );
   return [...hls].sort((a, b) => {
     const aEn = !a.language || /^(original|eng|en)/i.test(a.language) ? 0 : 1;
@@ -151,6 +146,7 @@ async function buildCandidateFromStreams(
   streams: readonly (SealedStream & { readonly url: string })[],
   probeEmbeddedAudio: boolean,
   signal?: AbortSignal,
+  cookies?: string,
 ): Promise<CandidateResult | null> {
   if (streams.length === 0) return null;
   const now = Date.now();
@@ -171,6 +167,7 @@ async function buildCandidateFromStreams(
         providerId,
         label: s.language ? `${providerLabel} · ${s.language}` : providerLabel,
         url: s.url,
+        cookie: cookies,
         resolvedAt: now,
       })),
     };
@@ -186,6 +183,7 @@ async function buildCandidateFromStreams(
         providerId,
         label: tag ? `${providerLabel} (${tag})` : providerLabel,
         url: primaryUrl,
+        cookie: cookies,
         resolvedAt: now,
       },
     ],
@@ -221,7 +219,7 @@ async function fetchProviderCandidate(
   if (!decoded || typeof decoded !== "object") return null;
 
   const streams = pickHlsStreams((decoded as SealedPayload).streams);
-  return buildCandidateFromStreams(providerId, providerLabel, streams, false, signal);
+  return buildCandidateFromStreams(providerId, providerLabel, streams, false, signal, res.cookies ?? cookies);
 }
 
 async function raceCandidates(
@@ -321,6 +319,8 @@ export async function resolveManifests(
       initialLabel,
       initialStreams,
       true,
+      undefined,
+      cookies,
     );
   }
 
@@ -400,7 +400,7 @@ export async function resolveManifests(
     }));
 
   const servers: ResolvedServer[] = [
-    { id: fallbackId, providerId: fallbackId, label: initialLabel, url: fallback, resolvedAt: Date.now() },
+    { id: fallbackId, providerId: fallbackId, label: initialLabel, url: fallback, cookie: cookies, resolvedAt: Date.now() },
     ...lazyCatalogServers,
   ];
   CACHE.set(key, { servers, at: Date.now() });
@@ -425,7 +425,7 @@ export async function resolveProviderManifests(
     if ((session.payload?.provider?.id ?? "edge") === providerId) {
       const streams = pickHlsStreams(session.payload?.streams);
       if (streams.length > 0) {
-        return buildCandidateFromStreams(providerId, label, streams, true);
+        return buildCandidateFromStreams(providerId, label, streams, true, undefined, session.cookies);
       }
     }
 
@@ -478,7 +478,7 @@ export async function resolveProviderManifests(
     const streams = pickHlsStreams(payload?.streams);
     if (streams.length > 0) {
       const label = payload?.provider?.label ?? providerId;
-      const built = await buildCandidateFromStreams(providerId, label, streams, true);
+      const built = await buildCandidateFromStreams(providerId, label, streams, true, undefined, pageRes.cookies ?? freshSession?.cookies);
       if (built) return built.servers;
     }
   }

@@ -71,18 +71,28 @@ export function verifyHlsToken(token: string): HlsTokenPayload {
   return JSON.parse(Buffer.from(body, "base64url").toString()) as HlsTokenPayload;
 }
 
-export function buildProxyUrl(url: string, kind: "m" | "s", referer?: string): string {
+export function buildProxyUrl(
+  url: string,
+  kind: "m" | "s",
+  referer?: string,
+  extra?: { readonly cookie?: string; readonly isApi?: boolean },
+): string {
   const prefix = getHlsProxyBaseUrl();
-  const tok = signHlsToken(url, kind, referer);
+  const tok = signHlsToken(url, kind, referer, extra);
   const path = kind === "m" ? `/api/hls/p?t=${tok}` : `/api/hls/s?t=${tok}`;
   return prefix ? `${prefix}${path}` : path;
 }
 
-export function rewriteHlsManifest(manifestText: string, upstreamUrl: string, referer?: string): string {
+export function rewriteHlsManifest(
+  manifestText: string,
+  upstreamUrl: string,
+  referer?: string,
+  cookie?: string,
+): string {
   const base = new URL(upstreamUrl);
   const toProxy = (raw: string, kind: "m" | "s"): string => {
     const abs = new URL(raw, base).toString();
-    return buildProxyUrl(abs, kind, referer);
+    return buildProxyUrl(abs, kind, referer, cookie ? { cookie } : undefined);
   };
 
   let expectPlaylistUri = false;

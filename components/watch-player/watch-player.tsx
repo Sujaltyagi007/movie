@@ -11,18 +11,7 @@ import { useHlsSource, type PendingSwitch } from "./use-hls-source";
 
 const FRESH_URL_TTL_MS = 45_000;
 
-export function WatchPlayer({
-  servers: initialServers,
-  directEmbedUrl,
-  mediaKind,
-  tmdbId,
-  season,
-  episode,
-  mediaKey,
-  title,
-  prevEpisode,
-  nextEpisode,
-}: {
+export function WatchPlayer({ servers: initialServers, directEmbedUrl, mediaKind, tmdbId, season, episode, mediaKey, title, prevEpisode, nextEpisode }: {
   readonly servers: readonly StreamSource[];
   readonly directEmbedUrl?: string;
   readonly mediaKind?: "movie" | "tv";
@@ -57,30 +46,21 @@ export function WatchPlayer({
   const [serverList, setServerList] = useState<readonly StreamSource[]>(initialServers);
   const firstPlayable = initialServers.find((s) => s.manifestUrl.length > 0) ?? initialServers[0];
   const [activeServerId, setActiveServerId] = useState<string>(firstPlayable?.id ?? "");
-  const [loadedSource, setLoadedSource] = useState<StreamSource | undefined>(
-    firstPlayable?.manifestUrl ? firstPlayable : undefined,
-  );
-  const [useDirectEmbed, setUseDirectEmbed] = useState<boolean>(
-    !firstPlayable?.manifestUrl && Boolean(directEmbedUrl),
-  );
+  const [loadedSource, setLoadedSource] = useState<StreamSource | undefined>(firstPlayable?.manifestUrl ? firstPlayable : undefined);
+  const [useDirectEmbed, setUseDirectEmbed] = useState<boolean>(!firstPlayable?.manifestUrl && Boolean(directEmbedUrl));
   const [errorReason, setErrorReason] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(5);
 
   useEffect(() => {
     const now = performance.now();
     for (const s of initialServers) {
-      if (s.manifestUrl && !clientStampRef.current.has(s.id)) {
-        clientStampRef.current.set(s.id, now);
-      }
+      if (s.manifestUrl && !clientStampRef.current.has(s.id)) { clientStampRef.current.set(s.id, now) }
     }
     return () => switchAbortRef.current?.abort();
   }, [initialServers]);
 
   const controls = usePlayerControls({
-    videoRef,
-    containerRef,
-    mediaKey,
-    title,
+    videoRef, containerRef, mediaKey, title,
     onToggleSubtitles: () => toggleSubtitlesRef.current?.(),
   });
 
@@ -119,12 +99,9 @@ export function WatchPlayer({
       const data = (await res.json()) as { readonly servers?: readonly StreamSource[] };
       const valid = Array.isArray(data.servers) ? data.servers.filter((s) => Boolean(s.manifestUrl)) : [];
       const stamp = performance.now();
-      for (const item of valid) {
-        clientStampRef.current.set(item.id, stamp);
-      }
+      for (const item of valid) { clientStampRef.current.set(item.id, stamp) }
       return valid;
-    },
-    [episode, mediaKind, season, tmdbId],
+    }, [episode, mediaKind, season, tmdbId]
   );
 
   const activateServer = useCallback(
@@ -132,10 +109,7 @@ export function WatchPlayer({
       switchAbortRef.current?.abort();
       manualSwitchRef.current = isManual;
       const video = videoRef.current;
-      const snapshot: PendingSwitch =
-        video && video.currentTime > 0
-          ? { time: video.currentTime, play: isManual ? !video.paused || controls.playing : !video.paused }
-          : (pendingSwitchRef.current ?? lastSwitchTargetRef.current ?? { time: controls.currentTime, play: controls.playing });
+      const snapshot: PendingSwitch = video && video.currentTime > 0 ? { time: video.currentTime, play: isManual ? !video.paused || controls.playing : !video.paused } : (pendingSwitchRef.current ?? lastSwitchTargetRef.current ?? { time: controls.currentTime, play: controls.playing });
 
       if (snapshot.time > 0 || snapshot.play) {
         controls.markResumed();
@@ -254,10 +228,8 @@ export function WatchPlayer({
   const activeServer = serverList.find((s) => s.id === activeServerId) ?? serverList[0];
 
   const hls = useHlsSource({
-    videoRef,
-    source: useDirectEmbed ? undefined : loadedSource,
-    retryKey: controls.retryKey,
-    pendingSwitchRef,
+    videoRef, source: useDirectEmbed ? undefined : loadedSource,
+    retryKey: controls.retryKey, pendingSwitchRef,
     onReady: () => {
       proxy502CountRef.current = 0;
       setErrorReason(null);
@@ -329,11 +301,7 @@ export function WatchPlayer({
   if (useDirectEmbed && directEmbedUrl) {
     return (
       <div id="player" className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black text-white shadow-card sm:rounded-[28px]">
-        <iframe
-          src={directEmbedUrl}
-          title={title ?? "Video Player"}
-          allowFullScreen
-          referrerPolicy="origin"
+        <iframe src={directEmbedUrl} title={title ?? "Video Player"} allowFullScreen referrerPolicy="origin"
           allow="autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write"
           className="h-full w-full border-0 bg-black"
         />
@@ -341,19 +309,12 @@ export function WatchPlayer({
     );
   }
 
-  const showControls =
-    !controls.locked && (controls.controlsVisible || !controls.playing || controls.openMenu !== null || controls.fatalError);
+  const showControls = !controls.locked && (controls.controlsVisible || !controls.playing || controls.openMenu !== null || controls.fatalError);
 
   return (
-    <div
-      ref={containerRef}
-      id="player"
-      onMouseMove={controls.scheduleHide}
-      onMouseLeave={() => {
-        if (controls.playing && controls.openMenu === null) controls.hideControls();
-      }}
-      className={`group relative aspect-video w-full overflow-hidden bg-black text-white shadow-card select-none ${controls.fullscreen ? "rounded-none" : "rounded-2xl sm:rounded-[28px]"}`}
-    >
+    <div ref={containerRef} id="player" onMouseMove={controls.scheduleHide} onMouseLeave={() => {
+      if (controls.playing && controls.openMenu === null) controls.hideControls();
+    }} className={`group relative aspect-video w-full overflow-hidden bg-black text-white shadow-card select-none ${controls.fullscreen ? "rounded-none" : "rounded-2xl sm:rounded-[28px]"}`}    >
       <VideoSurface
         videoRef={videoRef}
         title={title}

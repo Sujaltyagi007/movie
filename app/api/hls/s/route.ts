@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
     return Response.redirect(`${workerBase}/api/hls/s?t=${encodeURIComponent(t)}`, 307);
   }
 
-  let tok: { u: string; k: string; r?: string };
+  let tok: { u: string; k: string; r?: string; c?: string };
   try {
     tok = verifyHlsToken(t);
   } catch {
@@ -30,6 +30,7 @@ export async function GET(req: NextRequest) {
   };
   const range = req.headers.get("range");
   if (range) headers.Range = range;
+  if (tok.c) headers.Cookie = tok.c;
 
   let up: Response;
   try {

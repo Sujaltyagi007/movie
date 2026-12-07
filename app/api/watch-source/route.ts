@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { buildProxyUrl } from "@/lib/hls-proxy";
+import { buildProxyUrl, getMediaReferer } from "@/lib/hls-proxy";
 import type { StreamSource } from "@/lib/streams";
 import { resolveProviderManifests } from "@/lib/vidly-resolve";
 
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     providerId: s.providerId,
     label: s.label,
     kind: "hls",
-    manifestUrl: buildProxyUrl(s.url, "m"),
+    manifestUrl: buildProxyUrl(s.url, "m", getMediaReferer(), s.cookie ? { cookie: s.cookie } : undefined),
     resolvedAt: s.resolvedAt,
   }));
 

@@ -45,8 +45,8 @@ async function signBody(key, body) {
   return toBase64Url(new Uint8Array(sig)).slice(0, 16);
 }
 
-async function signToken(key, url, kind, referer) {
-  const payload = referer ? { u: url, k: kind, r: referer } : { u: url, k: kind };
+async function signToken(key, url, kind, referer, cookie) {
+  const payload = { u: url, k: kind, ...(referer ? { r: referer } : {}), ...(cookie ? { c: cookie } : {}) };
   const body = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
   const mac = await signBody(key, body);
   return `${body}.${mac}`;
@@ -65,11 +65,11 @@ async function verifyToken(key, token) {
   return JSON.parse(new TextDecoder().decode(fromBase64Url(body)));
 }
 
-async function rewriteManifest(manifestText, upstreamUrl, workerOrigin, key, referer) {
+async function rewriteManifest(manifestText, upstreamUrl, workerOrigin, key, referer, cookie) {
   const base = new URL(upstreamUrl);
   const toProxy = async (raw, kind) => {
     const abs = new URL(raw, base).toString();
-    const tok = await signToken(key, abs, kind, referer);
+    const tok = await signToken(key, abs, kind, referer, cookie);
     return `${workerOrigin}${kind === "m" ? "/api/hls/p" : "/api/hls/s"}?t=${tok}`;
   };
 
@@ -222,21 +222,28 @@ const worker = {
       if (textBase) {
         return forward(`${textBase}/api/hls/p?t=${encodeURIComponent(t)}`);
       }
-      const up = await fetch(tok.u, {
-        headers: {
-          "User-Agent": CHROME_UA,
-          ...CLIENT_HINTS,
-          Referer: referer,
-          Origin: origin,
-          Accept: "*/*",
-          "Sec-Fetch-Site": "cross-site",
-          "Sec-Fetch-Mode": "cors",
-          "Sec-Fetch-Dest": "empty",
-        },
-      });
+      const pHeaders = {
+        "User-Agent": CHROME_UA,
+        ...CLIENT_HINTS,
+        Referer: referer,
+        Origin: origin,
+        Accept: "*/*",
+        "Sec-Fetch-Site": "cross-site",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Dest": "empty",
+      };
+      if (tok.c) pHeaders.Cookie = tok.c;
+      const up = await fetch(tok.u, { headers: pHeaders });
       if (!up.ok) return new Response("upstream unavailable", { status: 502, headers: CORS_HEADERS });
+      const rawCookies = typeof up.headers.getSetCookie === "function" ? up.headers.getSetCookie() : (up.headers.get("set-cookie") || "").split(/,(?=\s*[!#$%&'*+\-.^_`|~0-9A-Za-z]+=)/);
+      const cookiePairs = [];
+      for (const raw of rawCookies) {
+        const pair = raw.split(";")[0].trim();
+        if (pair && pair.includes("=")) cookiePairs.push(pair);
+      }
+      const carried = cookiePairs.length > 0 ? cookiePairs.join("; ") : tok.c;
       const text = await up.text();
-      const rewritten = await rewriteManifest(text, up.url || tok.u, reqUrl.origin, key, tok.r);
+      const rewritten = await rewriteManifest(text, up.url || tok.u, reqUrl.origin, key, tok.r, carried);
       return new Response(rewritten, {
         headers: {
           ...CORS_HEADERS,
@@ -257,6 +264,7 @@ const worker = {
       };
       const range = request.headers.get("range");
       if (range) headers.Range = range;
+      if (tok.c) headers.Cookie = tok.c;
 
       const up = await fetch(tok.u, { headers });
       if (!up.ok && up.status !== 206) {
