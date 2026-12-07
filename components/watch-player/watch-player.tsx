@@ -335,6 +335,7 @@ export function WatchPlayer({
           allowFullScreen
           referrerPolicy="origin"
           allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"
           className="h-full w-full border-0 bg-black"
         />
       </div>

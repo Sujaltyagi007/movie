@@ -6,7 +6,7 @@ export async function GET(req: NextRequest) {
   if (!t) return new Response("missing token", { status: 400 });
 
   const workerBase = getHlsProxyBaseUrl();
-  if (workerBase && process.env.VERCEL) {
+  if (workerBase && process.env.VERCEL && req.nextUrl.searchParams.get("d") !== "1") {
     return Response.redirect(`${workerBase}/api/hls/s?t=${encodeURIComponent(t)}`, 307);
   }
 

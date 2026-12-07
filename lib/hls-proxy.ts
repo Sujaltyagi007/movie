@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { fetchUpstreamTextViaNode } from "@/lib/upstream-fetch";
 
 export const PROXY_CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -201,9 +202,27 @@ export async function fetchUpstreamText(
     }
   }
 
-  const combinedSignal = externalSignal
-    ? AbortSignal.any([AbortSignal.timeout(timeoutMs), externalSignal])
-    : AbortSignal.timeout(timeoutMs);
+  const tryDirectNode = async (): Promise<UpstreamTextResult | null> => {
+    const r = await fetchUpstreamTextViaNode(url, {
+      referer,
+      cookie: options?.cookie,
+      isApi: options?.isApi,
+      isManifest: options?.isManifest,
+      family: 4,
+      timeoutMs,
+      signal: combinedSignal,
+    });
+    if (!r?.ok || r.text === undefined) return null;
+    const entry: UpstreamTextResult = {
+      text: r.text,
+      finalUrl: r.finalUrl,
+      ...(r.cookies ? { cookies: r.cookies } : {}),
+    };
+    TEXT_CACHE.set(cacheKey, { ...entry, at: Date.now() });
+    return entry;
+  };
+
+  const combinedSignal = externalSignal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), externalSignal]) : AbortSignal.timeout(timeoutMs);
 
   const workerBase = getHlsProxyBaseUrl();
   const tryWorker = async (): Promise<UpstreamTextResult | null> => {
@@ -220,15 +239,23 @@ export async function fetchUpstreamText(
     return entry;
   };
 
-  // When running on Vercel with an external proxy worker configured, route SSR text
-  // fetches through the worker first so AWS Lambda datacenter IP blocks are bypassed.
-  if (workerBase && process.env.VERCEL) {
+
+  if (process.env.VERCEL) {
     try {
-      const viaWorker = await tryWorker();
-      if (viaWorker) return viaWorker;
+      const direct = await tryDirectNode();
+      if (direct) return direct;
     } catch {
       if (externalSignal?.aborted) return null;
     }
+    if (workerBase) {
+      try {
+        const viaWorker = await tryWorker();
+        if (viaWorker) return viaWorker;
+      } catch {
+        if (externalSignal?.aborted) return null;
+      }
+    }
+    return null;
   }
 
   const origin = new URL(referer).origin;

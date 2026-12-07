@@ -177,6 +177,10 @@ const worker = {
     const origin = new URL(referer).origin;
 
     if (reqUrl.pathname === "/api/hls/f") {
+      const textBase = (env.TEXT_FALLBACK_BASE || "").trim().replace(/\/+$/, "");
+      if (textBase) {
+        return Response.redirect(`${textBase}/api/hls/f?t=${encodeURIComponent(t)}`, 307);
+      }
       const reqHeaders = {
         "User-Agent": CHROME_UA,
         ...CLIENT_HINTS,
@@ -207,6 +211,10 @@ const worker = {
     }
 
     if (reqUrl.pathname === "/api/hls/p") {
+      const textBase = (env.TEXT_FALLBACK_BASE || "").trim().replace(/\/+$/, "");
+      if (textBase) {
+        return Response.redirect(`${textBase}/api/hls/p?t=${encodeURIComponent(t)}`, 307);
+      }
       const up = await fetch(tok.u, {
         headers: {
           "User-Agent": CHROME_UA,
@@ -245,6 +253,10 @@ const worker = {
 
       const up = await fetch(tok.u, { headers });
       if (!up.ok && up.status !== 206) {
+        const textBase = (env.TEXT_FALLBACK_BASE || "").trim().replace(/\/+$/, "");
+        if (textBase) {
+          return Response.redirect(`${textBase}/api/hls/s?t=${encodeURIComponent(t)}&d=1`, 307);
+        }
         return new Response(`upstream ${up.status}`, { status: 502, headers: CORS_HEADERS });
       }
       const outHeaders = new Headers({
