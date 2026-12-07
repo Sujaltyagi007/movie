@@ -2,7 +2,6 @@ import { NextRequest } from "next/server";
 import { getMediaReferer } from "@/lib/hls-proxy";
 import { fetchUpstreamTextViaNode } from "@/lib/upstream-fetch";
 
-export const runtime = "nodejs";
 export const maxDuration = 30;
 
 export async function GET(req: NextRequest) {

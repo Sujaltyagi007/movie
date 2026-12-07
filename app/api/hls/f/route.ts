@@ -2,7 +2,6 @@ import { NextRequest } from "next/server";
 import { fetchUpstreamTextViaNode } from "@/lib/upstream-fetch";
 import { getMediaReferer, verifyHlsToken, type HlsTokenPayload } from "@/lib/hls-proxy";
 
-export const runtime = "nodejs";
 export const maxDuration = 20;
 
 const CORS = {
