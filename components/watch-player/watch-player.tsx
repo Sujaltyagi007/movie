@@ -267,10 +267,7 @@ export function WatchPlayer({
     },
     onFatal: (reason, statusCode) => {
       const current = activeServer;
-      if (statusCode === 502 || statusCode === 403) {
-        proxy502CountRef.current += 1;
-      }
-
+      if (statusCode === 502 || statusCode === 403) { proxy502CountRef.current += 1 }
       if (directEmbedUrl && proxy502CountRef.current >= 2) {
         setUseDirectEmbed(true);
         controls.setBuffering(false);
@@ -304,21 +301,13 @@ export function WatchPlayer({
         controls.setFatalError(false);
         return;
       }
-
-      setErrorReason(
-        manualSwitchRef.current && current
-          ? `Server "${current.label}" failed (${reason ?? "stream unavailable"}). Try another server below.`
-          : (reason ?? null),
-      );
+      setErrorReason(manualSwitchRef.current && current ? `Server "${current.label}" failed (${reason ?? "stream unavailable"}). Try another server below.` : (reason ?? null));
       controls.setBuffering(false);
       controls.setFatalError(true);
     },
   });
 
-  useEffect(() => {
-    toggleSubtitlesRef.current = hls.toggleSubtitles;
-  }, [hls.toggleSubtitles]);
-
+  useEffect(() => { toggleSubtitlesRef.current = hls.toggleSubtitles }, [hls.toggleSubtitles]);
   const upNextActive = !useDirectEmbed && controls.ended && Boolean(nextEpisode);
   const upNextSeconds = upNextActive ? countdown : null;
 
@@ -339,17 +328,13 @@ export function WatchPlayer({
 
   if (useDirectEmbed && directEmbedUrl) {
     return (
-      <div
-        id="player"
-        className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black text-white shadow-card sm:rounded-[28px]"
-      >
+      <div id="player" className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black text-white shadow-card sm:rounded-[28px]">
         <iframe
           src={directEmbedUrl}
           title={title ?? "Video Player"}
           allowFullScreen
           referrerPolicy="origin"
           allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"
           className="h-full w-full border-0 bg-black"
         />
       </div>

@@ -231,14 +231,11 @@ const worker = {
       });
     }
 
-    // /api/hls/s : Streaming media segment / key passthrough (no 4.5 MB limit)
     if (reqUrl.pathname === "/api/hls/s") {
       const headers = {
         "User-Agent": CHROME_UA,
-        ...CLIENT_HINTS,
-        Referer: referer,
-        Origin: origin,
-        Accept: "*/*",
+        ...CLIENT_HINTS, Referer: referer,
+        Origin: origin, Accept: "*/*",
         "Sec-Fetch-Site": "cross-site",
         "Sec-Fetch-Mode": "cors",
         "Sec-Fetch-Dest": "empty",
