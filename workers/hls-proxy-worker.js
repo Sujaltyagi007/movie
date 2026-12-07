@@ -113,15 +113,55 @@ async function rewriteManifest(manifestText, upstreamUrl, workerOrigin, key, ref
 
 const worker = {
   async fetch(request, env) {
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
-    }
-
+    if (request.method === "OPTIONS") { return new Response(null, { status: 204, headers: CORS_HEADERS }) }
     const secret = (env.HLS_PROXY_SECRET || "").trim();
     const mediaBase = (env.MEDIA_API_URL || "https://vidly.pro").trim().replace(/\/+$/, "");
     if (!secret) return new Response("missing HLS_PROXY_SECRET", { status: 500, headers: CORS_HEADERS });
 
     const reqUrl = new URL(request.url);
+    if (reqUrl.pathname === "/api/hls/resolve") {
+      if (reqUrl.searchParams.get("s") !== secret) {
+        return new Response("forbidden", { status: 403, headers: CORS_HEADERS });
+      }
+      const rawUrl = reqUrl.searchParams.get("u");
+      if (!rawUrl) return new Response("missing u", { status: 400, headers: CORS_HEADERS });
+
+      let upstreamUrl;
+      try {
+        upstreamUrl = new URL(rawUrl);
+      } catch {
+        return new Response("invalid u", { status: 400, headers: CORS_HEADERS });
+      }
+      if (upstreamUrl.protocol !== "https:" || upstreamUrl.origin !== new URL(mediaBase).origin) {
+        return new Response("unsupported upstream", { status: 400, headers: CORS_HEADERS });
+      }
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response("method not allowed", {
+          status: 405,
+          headers: { ...CORS_HEADERS, Allow: "GET, HEAD, OPTIONS" },
+        });
+      }
+
+      const up = await fetch(upstreamUrl.toString(), {
+        method: request.method,
+        headers: {
+          "User-Agent": CHROME_UA,
+          ...CLIENT_HINTS,
+          Referer: upstreamUrl.toString(),
+          Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+        },
+        redirect: "manual",
+      });
+      return new Response(request.method === "HEAD" ? null : await up.text(), {
+        status: up.status,
+        headers: {
+          ...CORS_HEADERS,
+          "Content-Type": up.headers.get("content-type") || "text/plain; charset=utf-8",
+          "X-Final-Url": up.url || upstreamUrl.toString(),
+        },
+      });
+    }
+
     const t = reqUrl.searchParams.get("t");
     if (!t) return new Response("missing token", { status: 400, headers: CORS_HEADERS });
 
