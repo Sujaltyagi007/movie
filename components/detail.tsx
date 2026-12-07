@@ -206,11 +206,7 @@ export function SeasonsRow({ seasons }: { seasons: Season[] }) {
           return (
             <li key={s.id} className="group w-32 shrink-0 sm:w-36">
               <div className="relative aspect-2/3 overflow-hidden rounded-2xl bg-paper shadow-card ring-1 ring-ink/5 transition duration-200 group-hover:-translate-y-1 group-hover:shadow-lg group-hover:ring-ink/15">
-                {poster ? (
-                  <Image src={poster} alt={s.name} fill sizes="144px" className="object-cover transition-transform duration-300 group-hover:scale-105" />
-                ) : (
-                  <span className="grid h-full place-items-center px-3 text-center text-sm font-medium text-muted">{s.name}</span>
-                )}
+                {poster ? (<Image src={poster} alt={s.name} fill sizes="144px" className="object-cover transition-transform duration-300 group-hover:scale-105" />) : (<span className="grid h-full place-items-center px-3 text-center text-sm font-medium text-muted">{s.name}</span>)}
               </div>
               <p className="mt-2.5 truncate text-sm font-medium">{s.name}</p>
               <p className="text-xs text-muted"> {s.episodes} episode{s.episodes === 1 ? "" : "s"} · {releaseYear(s.date)} </p>

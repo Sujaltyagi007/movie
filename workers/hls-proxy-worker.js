@@ -1,5 +1,11 @@
 const CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+const CLIENT_HINTS = {
+  "Sec-Ch-Ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+  "Sec-Ch-Ua-Mobile": "?0",
+  "Sec-Ch-Ua-Platform": '"Windows"',
+};
+
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
@@ -133,6 +139,7 @@ const worker = {
     if (reqUrl.pathname === "/api/hls/f") {
       const reqHeaders = {
         "User-Agent": CHROME_UA,
+        ...CLIENT_HINTS,
         Referer: referer, Origin: origin,
         Accept: tok.a === 1 ? "*/*" : "text/html,application/xhtml+xml,*/*;q=0.8",
       };
@@ -163,9 +170,13 @@ const worker = {
       const up = await fetch(tok.u, {
         headers: {
           "User-Agent": CHROME_UA,
+          ...CLIENT_HINTS,
           Referer: referer,
           Origin: origin,
           Accept: "*/*",
+          "Sec-Fetch-Site": "cross-site",
+          "Sec-Fetch-Mode": "cors",
+          "Sec-Fetch-Dest": "empty",
         },
       });
       if (!up.ok) return new Response("upstream unavailable", { status: 502, headers: CORS_HEADERS });
@@ -184,8 +195,13 @@ const worker = {
     if (reqUrl.pathname === "/api/hls/s") {
       const headers = {
         "User-Agent": CHROME_UA,
+        ...CLIENT_HINTS,
         Referer: referer,
         Origin: origin,
+        Accept: "*/*",
+        "Sec-Fetch-Site": "cross-site",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Dest": "empty",
       };
       const range = request.headers.get("range");
       if (range) headers.Range = range;

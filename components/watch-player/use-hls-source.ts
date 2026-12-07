@@ -12,7 +12,7 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
   retryKey: number;
   pendingSwitchRef: RefObject<PendingSwitch | null>;
   onReady: () => void;
-  onFatal: (reason?: string) => void;
+  onFatal: (reason?: string, statusCode?: number) => void;
 }) {
   const hlsRef = useRef<Hls | null>(null);
   const lastSubIdRef = useRef<number>(0);
@@ -184,14 +184,21 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
       });
       hls.on(Hls.Events.ERROR, (_e, data) => {
         if (!data.fatal) return;
+        const statusCode = data.response?.code;
         console.error("[WatchPlayer] fatal HLS error:", {
           type: data.type,
           details: data.details,
           reason: data.reason,
-          code: data.response?.code,
+          code: statusCode,
           url: data.url,
         });
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+        const isManifestBlock =
+          data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
+          data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT ||
+          statusCode === 502 ||
+          statusCode === 403 ||
+          statusCode === 401;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !isManifestBlock && networkRetries < 2) {
           networkRetries += 1;
           hls.startLoad();
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
@@ -201,8 +208,8 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
           const msg =
             data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR
               ? "Your browser does not support this stream's video codec (HEVC/H.265)."
-              : `${data.details}${data.response?.code ? ` (HTTP ${data.response.code})` : ""}`;
-          onFatal(msg);
+              : `${data.details}${statusCode ? ` (HTTP ${statusCode})` : ""}`;
+          onFatal(msg, statusCode);
         }
       });
 

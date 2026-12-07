@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 import { getMovie, getTv } from "@/lib/tmdb";
 import { BackLink } from "@/components/detail";
-import { buildProxyUrl } from "@/lib/hls-proxy";
+import { buildProxyUrl, getMediaBaseUrl } from "@/lib/hls-proxy";
 import type { StreamSource } from "@/lib/streams";
 import { resolveManifests } from "@/lib/vidly-resolve";
 import { WatchPlayer } from "@/components/watch-player";
@@ -84,6 +84,9 @@ async function Watch({ params, searchParams }: Params) {
     manifestUrl: s.url ? buildProxyUrl(s.url, "m") : "",
     resolvedAt: s.resolvedAt,
   }));
+  const directEmbedUrl = `${getMediaBaseUrl()}/${
+    mediaKind === "tv" ? `tv/${id}/${season ?? 1}/${episode ?? 1}` : `movie/${id}`
+  }`;
   const hasPlayableStream = servers.some((s) => s.manifestUrl.length > 0);
 
   return (
@@ -100,10 +103,11 @@ async function Watch({ params, searchParams }: Params) {
         </h1>
       </div>
 
-      {hasPlayableStream ? (
+      {hasPlayableStream || Boolean(directEmbedUrl) ? (
         <WatchPlayer
           key={label ? `${mediaKind}:${id}:${label}` : `${mediaKind}:${id}`}
           servers={servers}
+          directEmbedUrl={directEmbedUrl}
           mediaKind={mediaKind}
           tmdbId={id}
           season={season}

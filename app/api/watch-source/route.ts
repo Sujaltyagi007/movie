@@ -19,22 +19,17 @@ export async function GET(req: NextRequest): Promise<Response> {
   const episode = kind === "tv" ? Number(sp.get("episode")) || 1 : undefined;
 
   const resolved = await resolveProviderManifests(kind, id, provider, season, episode);
-  const servers: StreamSource[] = resolved
-    .filter((s) => s.url.length > 0)
-    .map((s) => ({
-      id: s.id,
-      providerId: s.providerId,
-      label: s.label,
-      kind: "hls",
-      manifestUrl: buildProxyUrl(s.url, "m"),
-      resolvedAt: s.resolvedAt,
-    }));
+  const servers: StreamSource[] = resolved.filter((s) => s.url.length > 0).map((s) => ({
+    id: s.id,
+    providerId: s.providerId,
+    label: s.label,
+    kind: "hls",
+    manifestUrl: buildProxyUrl(s.url, "m"),
+    resolvedAt: s.resolvedAt,
+  }));
 
-  return Response.json(
-    { servers },
-    {
-      status: servers.length > 0 ? 200 : 404,
-      headers: { "Cache-Control": "no-store" },
-    },
-  );
+  return Response.json({ servers }, {
+    status: servers.length > 0 ? 200 : 404,
+    headers: { "Cache-Control": "no-store" },
+  });
 }

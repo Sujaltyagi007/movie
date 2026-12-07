@@ -3,7 +3,8 @@ import { Fragment, type RefObject } from "react";
 import { formatTime, type AspectMode } from "./utils";
 import type { EpisodeLink, GestureFeedback } from "./types";
 import { SlideToUnlock } from "./slide-to-unlock";
-import { AlertCircle, HelpCircle, Loader2, Lock, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Sun, Volume2, X, Zap } from "lucide-react";
+import { BufferSpinner } from "./buffer-spinner";
+import { AlertCircle, HelpCircle, Lock, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Sun, Volume2, X, Zap } from "lucide-react";
 
 const SHORTCUTS = [
   ["Space / K", "Play or pause"],
@@ -112,7 +113,7 @@ export function VideoSurface({
 
       {buffering && !fatalError && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
-          <Loader2 className="size-10 animate-spin text-white/90" />
+          <BufferSpinner />
         </div>
       )}
 

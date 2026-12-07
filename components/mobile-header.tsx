@@ -117,32 +117,12 @@ export function MobileHeader() {
           </button>
         </div>
 
-        <form
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitSearch();
-          }}
-          className="flex items-center gap-2.5"
-        >
+        <form role="search" onSubmit={(e) => { e.preventDefault(); submitSearch(); }} className="flex items-center gap-2.5"  >
           <div className="flex h-12 flex-1 items-center gap-2.5 rounded-2xl border border-ink/15 bg-paper px-3.5 shadow-sm focus-within:border-ink/40">
-            {pending ? (
-              <Loader size="sm" label="Searching" className="shrink-0" />
-            ) : (
-              <Search className="size-4.5 shrink-0 text-muted" strokeWidth={1.9} />
-            )}
-            <input
-              ref={inputRef}
-              type="search"
-              tabIndex={searchOpen ? 0 : -1}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") closeSearch();
-              }}
-              placeholder="Search movies, TV shows, actors…"
-              autoComplete="off"
-              enterKeyHint="search"
+            {pending ? (<Loader size="sm" label="Searching" className="shrink-0" />) : (<Search className="size-4.5 shrink-0 text-muted" strokeWidth={1.9} />)}
+            <input ref={inputRef} type="search" tabIndex={searchOpen ? 0 : -1} value={query} onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") closeSearch() }}
+              placeholder="Search movies, TV shows, actors…" autoComplete="off" enterKeyHint="search"
               className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (

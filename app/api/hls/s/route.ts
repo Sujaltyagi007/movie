@@ -1,9 +1,14 @@
 import { NextRequest } from "next/server";
-import { getMediaReferer, PROXY_CHROME_UA, verifyHlsToken } from "@/lib/hls-proxy";
+import { getHlsProxyBaseUrl, getMediaReferer, PROXY_CHROME_UA, PROXY_CLIENT_HINTS, verifyHlsToken } from "@/lib/hls-proxy";
 
 export async function GET(req: NextRequest) {
   const t = req.nextUrl.searchParams.get("t");
   if (!t) return new Response("missing token", { status: 400 });
+
+  const workerBase = getHlsProxyBaseUrl();
+  if (workerBase && process.env.VERCEL) {
+    return Response.redirect(`${workerBase}/api/hls/s?t=${encodeURIComponent(t)}`, 307);
+  }
 
   let tok: { u: string; k: string; r?: string };
   try {
@@ -14,9 +19,14 @@ export async function GET(req: NextRequest) {
 
   const referer = tok.r || getMediaReferer();
   const headers: Record<string, string> = {
+    ...PROXY_CLIENT_HINTS,
     Referer: referer,
     Origin: new URL(referer).origin,
     "User-Agent": PROXY_CHROME_UA,
+    Accept: "*/*",
+    "Sec-Fetch-Site": "cross-site",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Dest": "empty",
   };
   const range = req.headers.get("range");
   if (range) headers.Range = range;
@@ -44,6 +54,5 @@ export async function GET(req: NextRequest) {
   if (contentRange) outHeaders.set("Content-Range", contentRange);
   const contentLength = up.headers.get("content-length");
   if (contentLength) outHeaders.set("Content-Length", contentLength);
-
   return new Response(up.body, { status: up.status, headers: outHeaders });
 }

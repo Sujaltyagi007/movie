@@ -4,6 +4,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export const PROXY_CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+export const PROXY_CLIENT_HINTS: Readonly<Record<string, string>> = {
+  "Sec-Ch-Ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+  "Sec-Ch-Ua-Mobile": "?0",
+  "Sec-Ch-Ua-Platform": '"Windows"',
+};
+
 export type HlsTokenKind = "m" | "s" | "f";
 
 function getSecret(): string {
@@ -106,6 +112,7 @@ export function rewriteHlsManifest(manifestText: string, upstreamUrl: string, re
 export type UpstreamFetchOptions = {
   readonly cookie?: string;
   readonly isApi?: boolean;
+  readonly isManifest?: boolean;
   readonly skipCache?: boolean;
 };
 
@@ -228,12 +235,17 @@ export async function fetchUpstreamText(
   try {
     const reqHeaders: Record<string, string> = {
       "User-Agent": PROXY_CHROME_UA,
+      ...PROXY_CLIENT_HINTS,
       Referer: referer,
       Origin: origin,
-      Accept: options?.isApi ? "*/*" : "text/html,application/xhtml+xml,*/*;q=0.8",
+      Accept: options?.isApi || options?.isManifest ? "*/*" : "text/html,application/xhtml+xml,*/*;q=0.8",
     };
     if (options?.isApi) {
       reqHeaders["Sec-Fetch-Site"] = "same-origin";
+      reqHeaders["Sec-Fetch-Mode"] = "cors";
+      reqHeaders["Sec-Fetch-Dest"] = "empty";
+    } else if (options?.isManifest) {
+      reqHeaders["Sec-Fetch-Site"] = "cross-site";
       reqHeaders["Sec-Fetch-Mode"] = "cors";
       reqHeaders["Sec-Fetch-Dest"] = "empty";
     }
