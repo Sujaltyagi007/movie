@@ -1,25 +1,29 @@
-import type { StreamSource } from "@/lib/streams";
 import type { QualityOption } from "./types";
-import { SHEET_CLASS, SPEEDS } from "./utils";
-import { Check, Gauge, Server, Settings, X } from "lucide-react";
+import type { StreamSource } from "@/lib/streams";
+import { ASPECT_LABELS, ASPECT_MODES, SHEET_CLASS, SKIP_INTERVALS, SPEEDS, type AspectMode } from "./utils";
+import { Check, Gauge, RectangleHorizontal, Server, Settings, SkipForward, X } from "lucide-react";
 
-export function SettingsMenu({ playbackRate, qualityLevels, activeQualityId, activeQualityLabel, servers, activeServerId, open, onToggle, onSelectSpeed, onSelectQuality, onSelectServer, onClose }: {
+export function SettingsMenu({ playbackRate, qualityLevels, activeQualityId, activeQualityLabel, servers, activeServerId, skipInterval, aspectMode, open, onToggle, onSelectSpeed, onSelectQuality, onSelectServer, onClose, onSelectSkipInterval, onSelectAspectMode }: {
   playbackRate: number;
   qualityLevels: readonly QualityOption[];
   activeQualityId: number;
   activeQualityLabel: string;
   servers: readonly StreamSource[];
   activeServerId: string;
+  skipInterval: number;
+  aspectMode: AspectMode;
   open: boolean;
   onToggle: () => void;
   onSelectSpeed: (rate: number) => void;
   onSelectQuality: (id: number) => void;
   onSelectServer: (id: string) => void;
   onClose: () => void;
+  onSelectSkipInterval: (seconds: number) => void;
+  onSelectAspectMode: (mode: AspectMode) => void;
 }) {
   return (
-    <div className="relative">
-      <button type="button" onClick={onToggle} aria-label="Playback settings" className={`flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium hover:bg-white/15 sm:h-8 ${open ? "bg-white/15 text-amber-300" : ""}`}>
+    <div className="relative shrink-0">
+      <button type="button" onClick={onToggle} aria-label="Playback settings" className={`flex h-8 items-center gap-1 rounded-lg px-1.5 text-xs font-medium hover:bg-white/15 sm:px-2 ${open ? "bg-white/15 text-amber-300" : ""}`}>
         <Settings className="size-4" />
         <span className="hidden md:inline">
           {playbackRate !== 1 ? `${playbackRate}x · ` : ""}
@@ -39,10 +43,36 @@ export function SettingsMenu({ playbackRate, qualityLevels, activeQualityId, act
             <p className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold tracking-wider text-white/50 uppercase">
               <Gauge className="size-3.5" /> Playback Speed
             </p>
-            <div className="grid grid-cols-3 gap-1.5 px-1">
+            <div className="grid grid-cols-5 gap-1.5 px-1">
               {SPEEDS.map((rate) => (
                 <button key={rate} type="button" onClick={() => onSelectSpeed(rate)} className={`rounded-lg py-1.5 text-xs ${playbackRate === rate ? "bg-amber-400/20 font-semibold text-amber-300" : "hover:bg-white/10"}`}>
                   {rate}x
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mb-2.5">
+            <p className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold tracking-wider text-white/50 uppercase">
+              <SkipForward className="size-3.5" /> Skip Interval
+            </p>
+            <div className="grid grid-cols-4 gap-1.5 px-1">
+              {SKIP_INTERVALS.map((s) => (
+                <button key={s} type="button" onClick={() => onSelectSkipInterval(s)} className={`rounded-lg py-1.5 text-xs ${skipInterval === s ? "bg-amber-400/20 font-semibold text-amber-300" : "hover:bg-white/10"}`}>
+                  {s}s
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mb-2.5">
+            <p className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold tracking-wider text-white/50 uppercase">
+              <RectangleHorizontal className="size-3.5" /> Aspect Ratio
+            </p>
+            <div className="grid grid-cols-4 gap-1.5 px-1">
+              {ASPECT_MODES.map((mode) => (
+                <button key={mode} type="button" onClick={() => onSelectAspectMode(mode)} className={`rounded-lg py-1.5 text-xs ${aspectMode === mode ? "bg-amber-400/20 font-semibold text-amber-300" : "hover:bg-white/10"}`}>
+                  {ASPECT_LABELS[mode]}
                 </button>
               ))}
             </div>

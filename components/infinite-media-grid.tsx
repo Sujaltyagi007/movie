@@ -57,12 +57,9 @@ export function InfiniteMediaGrid({ feedQuery, initialItems, initialPage, totalP
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel || !hasMore || status !== "idle") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) void loadMore();
-      },
-      { rootMargin: "0px 0px 1200px 0px" },
-    );
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) void loadMore();
+    }, { rootMargin: "0px 0px 1200px 0px" });
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [hasMore, status, loadMore]);

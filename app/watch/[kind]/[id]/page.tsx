@@ -78,10 +78,13 @@ async function Watch({ params, searchParams }: Params) {
 
   const servers: readonly StreamSource[] = resolvedServers.map((s) => ({
     id: s.id,
+    providerId: s.providerId,
     label: s.label,
     kind: "hls",
-    manifestUrl: buildProxyUrl(s.url, "m"),
+    manifestUrl: s.url ? buildProxyUrl(s.url, "m") : "",
+    resolvedAt: s.resolvedAt,
   }));
+  const hasPlayableStream = servers.some((s) => s.manifestUrl.length > 0);
 
   return (
     <div>
@@ -97,9 +100,14 @@ async function Watch({ params, searchParams }: Params) {
         </h1>
       </div>
 
-      {servers.length > 0 ? (
+      {hasPlayableStream ? (
         <WatchPlayer
+          key={label ? `${mediaKind}:${id}:${label}` : `${mediaKind}:${id}`}
           servers={servers}
+          mediaKind={mediaKind}
+          tmdbId={id}
+          season={season}
+          episode={episode}
           mediaKey={label ? `${mediaKind}:${id}:${label}` : `${mediaKind}:${id}`}
           title={label ? `${title} · ${label}` : title}
           prevEpisode={prevEpisode}

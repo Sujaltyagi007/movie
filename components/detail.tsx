@@ -1,8 +1,8 @@
 import Link from "next/link";
 import Image from "next/image";
-import { CastLink } from "@/components/cast-link";
 import { serviceLink } from "@/lib/services";
 import { Fragment, type ReactNode } from "react";
+import { CastLink } from "@/components/cast-link";
 import { languageLabel } from "@/lib/media-language";
 import { imageUrl, releaseYear } from "@/lib/catalog";
 import { WatchlistButton } from "@/components/watchlist-button";
@@ -118,8 +118,7 @@ function ProviderLogos({ label, providers, title, fallback }: { label: string; p
           return (
             <li key={p.id} className="min-w-0">
               {href ? (
-                <a href={href} target="_blank" rel="noreferrer" title={`Open “${title}” on ${p.name}`}
-                  className="group flex items-center gap-2 rounded-2xl bg-paper p-1.5 pr-3.5 shadow-card ring-1 ring-ink/5 transition duration-200 hover:-translate-y-0.5 hover:shadow-md hover:ring-ink/15 active:scale-[0.97] touch:min-h-12">
+                <a href={href} target="_blank" rel="noreferrer" title={`Open “${title}” on ${p.name}`} className="group flex items-center gap-2 rounded-2xl bg-paper p-1.5 pr-3.5 shadow-card ring-1 ring-ink/5 transition duration-200 hover:-translate-y-0.5 hover:shadow-md hover:ring-ink/15 active:scale-[0.97] touch:min-h-12">
                   {content}
                 </a>
               ) : (

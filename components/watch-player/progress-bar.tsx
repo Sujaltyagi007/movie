@@ -19,13 +19,9 @@ export function ProgressBar({ currentTime, duration, bufferedEnd, onSeek }: {
   };
 
   return (
-    <div
-      className="relative mb-1.5 flex h-9 touch-none items-center sm:mb-2 sm:h-6"
-      onPointerDown={(e) => updatePreview(e.currentTarget, e.clientX)}
-      onPointerMove={(e) => updatePreview(e.currentTarget, e.clientX)}
-      onPointerUp={() => setHoverSeek(null)}
-      onPointerCancel={() => setHoverSeek(null)}
-      onPointerLeave={() => setHoverSeek(null)}
+    <div className="relative mb-1 flex h-7 touch-none items-center sm:mb-2 sm:h-6" onPointerDown={(e) => updatePreview(e.currentTarget, e.clientX)}
+      onPointerMove={(e) => updatePreview(e.currentTarget, e.clientX)} onPointerUp={() => setHoverSeek(null)}
+      onPointerCancel={() => setHoverSeek(null)} onPointerLeave={() => setHoverSeek(null)}
     >
       {hoverSeek !== null && (
         <span className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md bg-black/85 px-1.5 py-0.5 font-mono text-[11px] text-white shadow" style={{ left: `${hoverSeek.pct}%` }}>

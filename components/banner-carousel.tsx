@@ -83,7 +83,7 @@ export function BannerCarousel({ slides }: { slides: BannerSlide[] }) {
         const dx = e.changedTouches[0].clientX - touchStartX.current;
         touchStartX.current = null;
         if (Math.abs(dx) > 50) (dx < 0 ? next : prev)();
-      }} className="relative aspect-[4/5] overflow-hidden rounded-[28px] bg-night text-white shadow-panel outline-accent focus-visible:outline-2 focus-visible:outline-offset-4 sm:aspect-auto sm:h-150 lg:h-[min(680px,78vh)]">
+      }} className="relative aspect-4/5 overflow-hidden rounded-[28px] bg-night text-white shadow-panel outline-accent focus-visible:outline-2 focus-visible:outline-offset-4 sm:aspect-auto sm:h-150 lg:h-[min(680px,78vh)]">
       {slides.map((s, i) =>
         mounted.has(i) ? (
           <div key={s.id} aria-hidden className={`absolute inset-0 transition-[opacity,transform] ease-out ${i === index ? "scale-100 opacity-100 duration-[1000ms,7000ms]" : "scale-105 opacity-0 duration-1000"}`}>
@@ -181,9 +181,7 @@ export function BannerCarousel({ slides }: { slides: BannerSlide[] }) {
 
       <p className="sr-only" aria-live={paused ? "polite" : "off"}> {`Slide ${index + 1} of ${count}: ${slide.title}`} </p>
 
-      <dialog ref={dialogRef} aria-label={trailer ? `${trailer.title} trailer` : "Trailer"} onClose={() => setTrailer(null)} onClick={(e) => {
-        if (e.target === e.currentTarget) setTrailer(null);
-      }} className="m-auto w-[min(960px,92vw)] overflow-visible bg-transparent p-0 backdrop:bg-night/80 backdrop:backdrop-blur-sm">
+      <dialog ref={dialogRef} aria-label={trailer ? `${trailer.title} trailer` : "Trailer"} onClose={() => setTrailer(null)} onClick={(e) => { if (e.target === e.currentTarget) setTrailer(null); }} className="m-auto w-[min(960px,92vw)] overflow-visible bg-transparent p-0 backdrop:bg-night/80 backdrop:backdrop-blur-sm">
         {trailer?.trailerKey && (
           <div className="relative">
             <button type="button" onClick={() => setTrailer(null)} aria-label="Close trailer" className="absolute -top-12 right-0 grid size-10 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/25 transition hover:bg-white/30">

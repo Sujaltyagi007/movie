@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { MenuKey } from "./types";
-import { SPEEDS, readPrefs, readResume, writePrefs, writeResume, formatTime } from "./utils";
+import { SPEEDS, readPrefs, readResume, writePrefs, writeResume, formatTime, type AspectMode } from "./utils";
 
 export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onToggleSubtitles }: {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -26,11 +26,19 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
-  const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
+  const [openMenu, setOpenMenuState] = useState<MenuKey | null>(null);
+  const openMenuRef = useRef<MenuKey | null>(null);
+  const setOpenMenu = useCallback((next: MenuKey | null): void => {
+    openMenuRef.current = next;
+    setOpenMenuState(next);
+  }, []);
   const [showRemaining, setShowRemaining] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [seekFeedback, setSeekFeedback] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const [locked, setLocked] = useState(false);
+  const [skipInterval, setSkipIntervalState] = useState<number>(() => readPrefs().skipInterval ?? 10);
+  const [aspectMode, setAspectModeState] = useState<AspectMode>(() => readPrefs().aspectMode ?? "contain");
   const toggleSubtitlesRef = useRef(onToggleSubtitles);
   useEffect(() => {
     toggleSubtitlesRef.current = onToggleSubtitles;
@@ -40,9 +48,9 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
     if (hideTimerRef.current !== null) clearTimeout(hideTimerRef.current);
     setControlsVisible(true);
     hideTimerRef.current = setTimeout(() => {
+      if (openMenuRef.current !== null) return;
       if (videoRef.current && !videoRef.current.paused) {
         setControlsVisible(false);
-        setOpenMenu(null);
       }
     }, 3000);
   }, [videoRef]);
@@ -95,7 +103,7 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
     setEnded(false);
     setOpenMenu(null);
     scheduleHide();
-  }, [videoRef, scheduleHide]);
+  }, [videoRef, scheduleHide, setOpenMenu]);
 
   const toggleMute = useCallback((): void => {
     const video = videoRef.current;
@@ -123,7 +131,7 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
     setPlaybackRate(rate);
     writePrefs({ playbackRate: rate });
     setOpenMenu(null);
-  }, [videoRef]);
+  }, [videoRef, setOpenMenu]);
 
   const stepSpeed = useCallback((dir: -1 | 1): void => {
     const idx = SPEEDS.findIndex((r) => r >= playbackRate - 0.001);
@@ -147,6 +155,21 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
     else if (document.pictureInPictureEnabled) void video.requestPictureInPicture().catch(() => undefined);
   }, [videoRef]);
 
+  const setSkipInterval = useCallback((seconds: number): void => {
+    setSkipIntervalState(seconds);
+    writePrefs({ skipInterval: seconds });
+  }, []);
+
+  const setAspectMode = useCallback((mode: AspectMode): void => {
+    setAspectModeState(mode);
+    writePrefs({ aspectMode: mode });
+  }, []);
+
+  const toggleLock = useCallback((): void => {
+    setLocked((l) => !l);
+    setOpenMenu(null);
+  }, [setOpenMenu]);
+
   const retry = useCallback((): void => {
     setFatalError(false);
     setBuffering(true);
@@ -158,11 +181,12 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (locked) return;
 
       const k = e.key.toLowerCase();
       if (e.key === " " || k === "k") { e.preventDefault(); togglePlay(); }
-      else if (e.key === "ArrowLeft" || k === "j") { e.preventDefault(); skip(-10); }
-      else if (e.key === "ArrowRight" || k === "l") { e.preventDefault(); skip(10); }
+      else if (e.key === "ArrowLeft" || k === "j") { e.preventDefault(); skip(-skipInterval); }
+      else if (e.key === "ArrowRight" || k === "l") { e.preventDefault(); skip(skipInterval); }
       else if (e.key === "ArrowUp") {
         e.preventDefault();
         const next = Math.min(1, (videoRef.current?.volume ?? volume) + 0.1);
@@ -195,7 +219,7 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [changeVolume, flashSeek, scheduleHide, seekTo, skip, stepSpeed, toggleFullscreen, toggleMute, togglePiP, togglePlay, videoRef, volume]);
+  }, [changeVolume, flashSeek, locked, scheduleHide, seekTo, setOpenMenu, skip, skipInterval, stepSpeed, toggleFullscreen, toggleMute, togglePiP, togglePlay, videoRef, volume]);
 
   useEffect(() => {
     if (!("mediaSession" in navigator)) return;
@@ -203,8 +227,8 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
     ms.metadata = new MediaMetadata({ title: title ?? "Reelio" });
     ms.setActionHandler("play", () => void videoRef.current?.play().catch(() => undefined));
     ms.setActionHandler("pause", () => videoRef.current?.pause());
-    ms.setActionHandler("seekbackward", () => skip(-10));
-    ms.setActionHandler("seekforward", () => skip(10));
+    ms.setActionHandler("seekbackward", () => skip(-skipInterval));
+    ms.setActionHandler("seekforward", () => skip(skipInterval));
     ms.setActionHandler("seekto", (details) => {
       if (videoRef.current !== null && typeof details.seekTime === "number") videoRef.current.currentTime = details.seekTime;
     });
@@ -215,9 +239,10 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
       ms.setActionHandler("seekforward", null);
       ms.setActionHandler("seekto", null);
     };
-  }, [skip, title, videoRef]);
+  }, [skip, skipInterval, title, videoRef]);
 
   const handleVideoTap = useCallback((e: React.MouseEvent<HTMLVideoElement>): void => {
+    if (locked) return;
     const now = Date.now();
     const rect = e.currentTarget.getBoundingClientRect();
     const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
@@ -225,8 +250,8 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
 
     if (prev !== null && now - prev.time < 280) {
       lastTapRef.current = null;
-      if (relX < 0.35) { skip(-10); return; }
-      if (relX > 0.65) { skip(10); return; }
+      if (relX < 0.35) { skip(-skipInterval); return; }
+      if (relX > 0.65) { skip(skipInterval); return; }
       toggleFullscreen();
       return;
     }
@@ -240,7 +265,7 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
       return;
     }
     togglePlay();
-  }, [skip, toggleFullscreen, togglePlay, openMenu, showShortcuts, controlsVisible, scheduleHide, videoRef]);
+  }, [locked, skip, skipInterval, toggleFullscreen, togglePlay, openMenu, setOpenMenu, showShortcuts, controlsVisible, scheduleHide, videoRef]);
 
   const clearBufferTimer = (): void => {
     if (bufferTimerRef.current !== null) {
@@ -297,12 +322,17 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
     },
   };
 
+  const markResumed = useCallback((): void => {
+    resumedRef.current = true;
+  }, []);
+
   return {
     playing, ended, setEnded, buffering, setBuffering, fatalError, setFatalError,
     currentTime, duration, bufferedEnd, volume, muted, playbackRate, fullscreen,
     controlsVisible, openMenu, setOpenMenu, showRemaining, toggleRemaining: () => setShowRemaining((r) => !r),
-    showShortcuts, setShowShortcuts, seekFeedback, flashSeek, retryKey,
+    showShortcuts, setShowShortcuts, seekFeedback, flashSeek, retryKey, markResumed,
     scheduleHide, hideControls, togglePlay, skip, seekTo, toggleMute, changeVolume, selectSpeed,
     toggleFullscreen, togglePiP, retry, handleVideoTap, videoHandlers,
+    locked, toggleLock, skipInterval, setSkipInterval, aspectMode, setAspectMode,
   };
 }

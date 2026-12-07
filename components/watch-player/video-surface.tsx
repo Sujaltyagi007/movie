@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Fragment, type RefObject } from "react";
-import { AlertCircle, HelpCircle, Loader2, Pause, Play, RotateCcw, RotateCw, SkipForward, X } from "lucide-react";
-import type { EpisodeLink } from "./types";
+import { formatTime, type AspectMode } from "./utils";
+import type { EpisodeLink, GestureFeedback } from "./types";
+import { SlideToUnlock } from "./slide-to-unlock";
+import { AlertCircle, HelpCircle, Loader2, Lock, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Sun, Volume2, X, Zap } from "lucide-react";
 
 const SHORTCUTS = [
   ["Space / K", "Play or pause"],
@@ -15,11 +17,19 @@ const SHORTCUTS = [
   ["P", "Picture-in-Picture"],
 ] as const;
 
+const ASPECT_CLASS: Record<AspectMode, string> = {
+  contain: "object-contain",
+  fill: "object-fill",
+  cover: "object-cover",
+  zoom: "object-cover",
+};
+
 export function VideoSurface({
   videoRef, title, activeServerLabel, controlsVisible,
   onClick, videoHandlers, playing, buffering, fatalError, errorReason,
   seekFeedback, showShortcuts, onToggleShortcuts, onRetry, onTogglePlay, onSkip,
-  nextEpisode, upNextSeconds, onCancelUpNext,
+  nextEpisode, prevEpisode, upNextSeconds, onCancelUpNext,
+  skipInterval, aspectMode, locked, onToggleLock, brightness, zoomScale, gestureFeedback, gestureHandlers,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   title?: string;
@@ -34,16 +44,44 @@ export function VideoSurface({
   onRetry: () => void; onTogglePlay: () => void;
   onSkip: (delta: number) => void;
   nextEpisode?: EpisodeLink | null;
+  prevEpisode?: EpisodeLink | null;
   upNextSeconds: number | null;
   onCancelUpNext: () => void;
+  skipInterval: number;
+  aspectMode: AspectMode;
+  locked: boolean;
+  onToggleLock: () => void;
+  brightness: number;
+  zoomScale: number;
+  gestureFeedback: GestureFeedback | null;
+  gestureHandlers: Record<string, (e: React.TouchEvent<HTMLDivElement>) => void>;
 }) {
   return (
     <Fragment>
-      <video ref={videoRef} playsInline preload="auto" onClick={onClick} {...videoHandlers} className="h-full w-full cursor-pointer bg-black object-contain" />
+      <div className="absolute inset-0 touch-none" {...gestureHandlers} >
+        <video ref={videoRef} playsInline preload="auto" onClick={locked ? undefined : onClick} {...videoHandlers} style={{ filter: `brightness(${brightness})`, transform: zoomScale !== 1 ? `scale(${zoomScale})` : undefined }} className={`h-full w-full bg-black transition-[filter] ${locked ? "" : "cursor-pointer"} ${ASPECT_CLASS[aspectMode]}`} />
+      </div>
 
-      {(title || activeServerLabel) && (
-        <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-black/80 via-black/35 to-transparent px-3 pt-3 pb-8 transition-opacity duration-200 sm:px-4 sm:pt-3.5 ${controlsVisible ? "opacity-100" : "opacity-0"}`}>
-          <div className="flex min-w-0 items-center gap-2">
+      {locked && <SlideToUnlock onUnlock={onToggleLock} />}
+
+      {!locked && gestureFeedback !== null && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+          <div className="flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 font-mono text-sm font-semibold text-white backdrop-blur">
+            {gestureFeedback.kind === "volume" && (<><Volume2 className="size-4" /> {Math.round(gestureFeedback.value * 100)}%</>)}
+            {gestureFeedback.kind === "brightness" && (<><Sun className="size-4" /> {Math.round(gestureFeedback.value * 100)}%</>)}
+            {gestureFeedback.kind === "speed" && (<><Zap className="size-4" /> {gestureFeedback.value}x</>)}
+            {gestureFeedback.kind === "seek" && (
+              <span>
+                {gestureFeedback.delta >= 0 ? "+" : ""}{Math.round(gestureFeedback.delta)}s · {formatTime(gestureFeedback.target)}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!locked && (
+        <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-black/80 via-black/35 to-transparent px-2.5 pt-2.5 pb-6 transition-opacity duration-200 sm:px-4 sm:pt-3.5 sm:pb-8 ${controlsVisible ? "opacity-100" : "opacity-0"}`}>
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             {title && <p className="truncate text-xs font-medium text-white/95 drop-shadow sm:text-sm">{title}</p>}
             {activeServerLabel && (
               <span className="shrink-0 rounded-full border border-white/15 bg-black/50 px-2 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur">
@@ -51,15 +89,24 @@ export function VideoSurface({
               </span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onToggleShortcuts}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (?)"
-            className="pointer-events-auto hidden size-7 shrink-0 items-center justify-center rounded-full bg-black/45 text-white/75 backdrop-blur transition hover:bg-white/20 hover:text-white sm:inline-flex"
-          >
-            <HelpCircle className="size-3.5" />
-          </button>
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+            {prevEpisode && (
+              <Link href={prevEpisode.href} title={`Previous: ${prevEpisode.label}`} aria-label={`Previous episode: ${prevEpisode.label}`} className="flex size-7 shrink-0 items-center justify-center rounded-full bg-black/45 text-white/75 backdrop-blur transition hover:bg-white/20 hover:text-white">
+                <SkipBack className="size-3.5" />
+              </Link>
+            )}
+            {nextEpisode && (
+              <Link href={nextEpisode.href} title={`Next: ${nextEpisode.label}`} aria-label={`Next episode: ${nextEpisode.label}`} className="flex size-7 shrink-0 items-center justify-center rounded-full bg-black/45 text-white/75 backdrop-blur transition hover:bg-white/20 hover:text-white sm:hidden">
+                <SkipForward className="size-3.5" />
+              </Link>
+            )}
+            <button type="button" onClick={onToggleLock} aria-label="Lock controls" title="Lock screen" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-black/45 text-white/75 backdrop-blur transition hover:bg-white/20 hover:text-white sm:hidden">
+              <Lock className="size-3.5" />
+            </button>
+            <button type="button" onClick={onToggleShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" className="hidden size-7 shrink-0 items-center justify-center rounded-full bg-black/45 text-white/75 backdrop-blur transition hover:bg-white/20 hover:text-white sm:inline-flex" >
+              <HelpCircle className="size-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -78,7 +125,7 @@ export function VideoSurface({
       )}
 
       {fatalError && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/80 p-4 text-center">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/80 p-4 pb-16 text-center">
           <AlertCircle className="size-9 text-amber-400" />
           <p className="text-sm font-medium">Playback interrupted</p>
           {errorReason && <p className="max-w-sm text-xs text-white/70">{errorReason}</p>}
@@ -88,21 +135,21 @@ export function VideoSurface({
         </div>
       )}
 
-      {!buffering && !fatalError && upNextSeconds === null && !showShortcuts && (
-        <div className={`pointer-events-none absolute inset-0 flex items-center justify-center gap-6 transition-opacity duration-200 sm:hidden ${controlsVisible || !playing ? "opacity-100" : "opacity-0"}`}>
-          <button type="button" onClick={() => onSkip(-10)} aria-label="Back 10 seconds" className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md active:scale-95">
-            <RotateCcw className="size-5" />
+      {!locked && !buffering && !fatalError && upNextSeconds === null && !showShortcuts && (
+        <div className={`pointer-events-none absolute inset-0 flex items-center justify-center gap-5 pb-6 transition-opacity duration-200 sm:hidden ${controlsVisible || !playing ? "opacity-100" : "opacity-0"}`}>
+          <button type="button" onClick={() => onSkip(-skipInterval)} aria-label={`Back ${skipInterval} seconds`} className="pointer-events-auto flex size-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md active:scale-95">
+            <RotateCcw className="size-4" />
           </button>
-          <button type="button" onClick={onTogglePlay} aria-label={playing ? "Pause video" : "Play video"} className="pointer-events-auto flex size-14 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md active:scale-95">
-            {playing ? <Pause className="size-6 fill-current" /> : <Play className="size-6 translate-x-0.5 fill-current" />}
+          <button type="button" onClick={onTogglePlay} aria-label={playing ? "Pause video" : "Play video"} className="pointer-events-auto flex size-12 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md active:scale-95">
+            {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 translate-x-0.5 fill-current" />}
           </button>
-          <button type="button" onClick={() => onSkip(10)} aria-label="Forward 10 seconds" className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md active:scale-95">
-            <RotateCw className="size-5" />
+          <button type="button" onClick={() => onSkip(skipInterval)} aria-label={`Forward ${skipInterval} seconds`} className="pointer-events-auto flex size-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md active:scale-95">
+            <RotateCw className="size-4" />
           </button>
         </div>
       )}
 
-      {!playing && !buffering && !fatalError && upNextSeconds === null && !showShortcuts && (
+      {!locked && !playing && !buffering && !fatalError && upNextSeconds === null && !showShortcuts && (
         <button type="button" onClick={onTogglePlay} aria-label="Play video" className="absolute inset-0 m-auto hidden size-16 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition hover:scale-105 hover:bg-white/25 sm:flex">
           <Play className="size-7 translate-x-0.5 fill-current" />
         </button>

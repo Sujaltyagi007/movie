@@ -1,8 +1,8 @@
 import Hls from "hls.js";
-import type { StreamSource } from "@/lib/streams";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { AudioOption, QualityOption, SubtitleOption } from "./types";
 import { readPrefs, writePrefs } from "./utils";
+import type { StreamSource } from "@/lib/streams";
+import type { AudioOption, QualityOption, SubtitleOption } from "./types";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 export type PendingSwitch = { readonly time: number; readonly play: boolean };
 
@@ -17,7 +17,6 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
   const hlsRef = useRef<Hls | null>(null);
   const lastSubIdRef = useRef<number>(0);
   const wasPlayingOnAudioSwitchRef = useRef(false);
-
   const [audioTracks, setAudioTracks] = useState<readonly AudioOption[]>([]);
   const [activeAudioId, setActiveAudioId] = useState(0);
   const [subtitleTracks, setSubtitleTracks] = useState<readonly SubtitleOption[]>([]);
@@ -27,20 +26,61 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
 
   useEffect(() => {
     const video = videoRef.current;
-    if (video === null || source === undefined) return;
+    if (video === null || source === undefined || !source.manifestUrl) return;
 
     if (hlsRef.current !== null) {
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
 
+    setAudioTracks([]);
+    setActiveAudioId(0);
+    setSubtitleTracks([]);
+    setActiveSubtitleId(-1);
+    setQualityLevels([]);
+    setActiveQualityId(-1);
+
     let appliedAudioPref = false;
     let appliedSubPref = false;
+    let disposed = false;
+    let cleanupMetaListener: (() => void) | null = null;
+
+    const applyPendingSeekAndPlay = (): void => {
+      const pending = pendingSwitchRef.current;
+      if (!pending) return;
+      pendingSwitchRef.current = null;
+
+      const finish = (): void => {
+        if (disposed) return;
+        if (pending.time > 0 && Math.abs(video.currentTime - pending.time) > 1) {
+          try { video.currentTime = pending.time } catch { }
+        }
+        if (pending.play) { void video.play().catch(() => undefined) }
+      };
+
+      if (video.readyState >= 1) {
+        finish();
+      } else {
+        const onMeta = (): void => {
+          video.removeEventListener("loadedmetadata", onMeta);
+          cleanupMetaListener = null;
+          finish();
+        };
+        cleanupMetaListener = () => video.removeEventListener("loadedmetadata", onMeta);
+        video.addEventListener("loadedmetadata", onMeta);
+        if (pending.play) {
+          void video.play().catch(() => undefined);
+        }
+      }
+    };
 
     if (source.kind === "hls" && Hls.isSupported()) {
+      const initialStartPos =
+        pendingSwitchRef.current && pendingSwitchRef.current.time > 0 ? pendingSwitchRef.current.time : -1;
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: false,
+        startPosition: initialStartPos,
         startFragPrefetch: true,
         maxBufferLength: 30,
         maxMaxBufferLength: 120,
@@ -49,8 +89,8 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
         abrBandWidthFactor: 0.7,
         abrBandWidthUpFactor: 0.5,
         abrEwmaDefaultEstimate: 3_000_000,
-        manifestLoadingTimeOut: 8_000,
-        fragLoadingTimeOut: 10_000,
+        manifestLoadingTimeOut: 10_000,
+        fragLoadingTimeOut: 12_000,
         fragLoadingMaxRetry: 3,
       });
       hlsRef.current = hls;
@@ -123,13 +163,7 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
         syncAudio();
         syncSubs();
         hls.subtitleDisplay = hls.subtitleTrack >= 0;
-
-        const pending = pendingSwitchRef.current;
-        if (pending) {
-          pendingSwitchRef.current = null;
-          if (pending.time > 0) video.currentTime = pending.time;
-          if (pending.play) void video.play().catch(() => undefined);
-        }
+        applyPendingSeekAndPlay();
       });
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         networkRetries = 0;
@@ -175,10 +209,26 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
       hls.loadSource(source.manifestUrl);
       hls.attachMedia(video);
     } else {
+      const onNativeReady = (): void => {
+        onReady();
+        applyPendingSeekAndPlay();
+      };
+      const onNativeError = (): void => {
+        onFatal("Stream failed to load.");
+      };
+      video.addEventListener("loadedmetadata", onNativeReady, { once: true });
+      video.addEventListener("error", onNativeError, { once: true });
+      cleanupMetaListener = () => {
+        video.removeEventListener("loadedmetadata", onNativeReady);
+        video.removeEventListener("error", onNativeError);
+      };
       video.src = source.manifestUrl;
+      video.load();
     }
 
     return () => {
+      disposed = true;
+      cleanupMetaListener?.();
       if (hlsRef.current !== null) {
         hlsRef.current.destroy();
         hlsRef.current = null;

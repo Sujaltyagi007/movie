@@ -27,14 +27,33 @@ export function getMediaReferer(): string {
   return `${getMediaBaseUrl()}/`;
 }
 
-export function signHlsToken(url: string, kind: HlsTokenKind, referer?: string): string {
-  const payload = referer ? { u: url, k: kind, r: referer } : { u: url, k: kind };
+export type HlsTokenPayload = {
+  readonly u: string;
+  readonly k: HlsTokenKind;
+  readonly r?: string;
+  readonly c?: string;
+  readonly a?: 1;
+};
+
+export function signHlsToken(
+  url: string,
+  kind: HlsTokenKind,
+  referer?: string,
+  extra?: { readonly cookie?: string; readonly isApi?: boolean },
+): string {
+  const payload: HlsTokenPayload = {
+    u: url,
+    k: kind,
+    ...(referer ? { r: referer } : {}),
+    ...(extra?.cookie ? { c: extra.cookie } : {}),
+    ...(extra?.isApi ? { a: 1 as const } : {}),
+  };
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const mac = createHmac("sha256", getSecret()).update(body).digest("base64url").slice(0, 16);
   return `${body}.${mac}`;
 }
 
-export function verifyHlsToken(token: string): { u: string; k: HlsTokenKind; r?: string } {
+export function verifyHlsToken(token: string): HlsTokenPayload {
   const dot = token.lastIndexOf(".");
   if (dot < 1) throw new Error("bad token");
   const body = token.slice(0, dot);
@@ -42,21 +61,21 @@ export function verifyHlsToken(token: string): { u: string; k: HlsTokenKind; r?:
   const want = createHmac("sha256", getSecret()).update(body).digest("base64url").slice(0, 16);
   if (mac.length !== want.length) throw new Error("bad mac");
   if (!timingSafeEqual(Buffer.from(mac), Buffer.from(want))) throw new Error("bad mac");
-  return JSON.parse(Buffer.from(body, "base64url").toString()) as { u: string; k: HlsTokenKind; r?: string };
+  return JSON.parse(Buffer.from(body, "base64url").toString()) as HlsTokenPayload;
 }
 
-export function buildProxyUrl(url: string, kind: "m" | "s"): string {
+export function buildProxyUrl(url: string, kind: "m" | "s", referer?: string): string {
   const prefix = getHlsProxyBaseUrl();
-  const tok = signHlsToken(url, kind);
+  const tok = signHlsToken(url, kind, referer);
   const path = kind === "m" ? `/api/hls/p?t=${tok}` : `/api/hls/s?t=${tok}`;
   return prefix ? `${prefix}${path}` : path;
 }
 
-export function rewriteHlsManifest(manifestText: string, upstreamUrl: string): string {
+export function rewriteHlsManifest(manifestText: string, upstreamUrl: string, referer?: string): string {
   const base = new URL(upstreamUrl);
   const toProxy = (raw: string, kind: "m" | "s"): string => {
     const abs = new URL(raw, base).toString();
-    return buildProxyUrl(abs, kind);
+    return buildProxyUrl(abs, kind, referer);
   };
 
   let expectPlaylistUri = false;
@@ -84,26 +103,68 @@ export function rewriteHlsManifest(manifestText: string, upstreamUrl: string): s
     .join("\n");
 }
 
-function fetchViaCurl(url: string, referer: string, timeoutSec: number, signal?: AbortSignal): Promise<string | null> {
+export type UpstreamFetchOptions = {
+  readonly cookie?: string;
+  readonly isApi?: boolean;
+  readonly skipCache?: boolean;
+};
+
+export type UpstreamTextResult = {
+  readonly text: string;
+  readonly finalUrl: string;
+  readonly cookies?: string;
+};
+
+function extractCookies(headers: Headers): string | undefined {
+  const rawList =
+    typeof headers.getSetCookie === "function"
+      ? headers.getSetCookie()
+      : (headers.get("set-cookie")?.split(/,(?=\s*[!#$%&'*+\-.^_`|~0-9A-Za-z]+=)/) ?? []);
+  if (rawList.length === 0) return undefined;
+  const jar = new Map<string, string>();
+  for (const raw of rawList) {
+    const pair = raw.split(";")[0]?.trim();
+    if (!pair) continue;
+    const eq = pair.indexOf("=");
+    if (eq < 1) continue;
+    jar.set(pair.slice(0, eq).trim(), pair);
+  }
+  return jar.size > 0 ? [...jar.values()].join("; ") : undefined;
+}
+
+function fetchViaCurl(
+  url: string,
+  referer: string,
+  timeoutSec: number,
+  signal?: AbortSignal,
+  options?: UpstreamFetchOptions,
+): Promise<string | null> {
   if (process.env.VERCEL || signal?.aborted) return Promise.resolve(null);
   return new Promise((resolve) => {
     const bin = process.platform === "win32" ? "curl.exe" : "curl";
+    const args = [
+      "-fsSL",
+      "--max-time",
+      String(timeoutSec),
+      "-A",
+      PROXY_CHROME_UA,
+      "-H",
+      `Referer: ${referer}`,
+      "-H",
+      `Origin: ${new URL(referer).origin}`,
+      "-H",
+      options?.isApi ? "Accept: */*" : "Accept: text/html,application/xhtml+xml,*/*;q=0.8",
+    ];
+    if (options?.isApi) {
+      args.push("-H", "Sec-Fetch-Site: same-origin", "-H", "Sec-Fetch-Mode: cors", "-H", "Sec-Fetch-Dest: empty");
+    }
+    if (options?.cookie) {
+      args.push("-H", `Cookie: ${options.cookie}`);
+    }
+    args.push(url);
     const child = execFile(
       bin,
-      [
-        "-fsSL",
-        "--max-time",
-        String(timeoutSec),
-        "-A",
-        PROXY_CHROME_UA,
-        "-H",
-        `Referer: ${referer}`,
-        "-H",
-        `Origin: ${new URL(referer).origin}`,
-        "-H",
-        "Accept: text/html,application/xhtml+xml,*/*;q=0.8",
-        url,
-      ],
+      args,
       { maxBuffer: 8 * 1024 * 1024, signal },
       (err, stdout) => {
         resolve(err || !stdout ? null : stdout);
@@ -114,19 +175,23 @@ function fetchViaCurl(url: string, referer: string, timeoutSec: number, signal?:
 }
 
 const TEXT_CACHE_TTL_MS = 20_000;
-const TEXT_CACHE = new Map<string, { readonly text: string; readonly finalUrl: string; readonly at: number }>();
+const TEXT_CACHE = new Map<string, UpstreamTextResult & { readonly at: number }>();
 
 export async function fetchUpstreamText(
   url: string,
   referer: string,
   timeoutMs = 8_000,
   externalSignal?: AbortSignal,
-): Promise<{ readonly text: string; readonly finalUrl: string } | null> {
+  options?: UpstreamFetchOptions,
+): Promise<UpstreamTextResult | null> {
   if (externalSignal?.aborted) return null;
 
-  const cached = TEXT_CACHE.get(url);
-  if (cached && Date.now() - cached.at < TEXT_CACHE_TTL_MS) {
-    return { text: cached.text, finalUrl: cached.finalUrl };
+  const cacheKey = options?.cookie ? `${url}::${options.cookie}` : url;
+  if (!options?.skipCache) {
+    const cached = TEXT_CACHE.get(cacheKey);
+    if (cached && Date.now() - cached.at < TEXT_CACHE_TTL_MS) {
+      return { text: cached.text, finalUrl: cached.finalUrl, cookies: cached.cookies };
+    }
   }
 
   const combinedSignal = externalSignal
@@ -134,22 +199,26 @@ export async function fetchUpstreamText(
     : AbortSignal.timeout(timeoutMs);
 
   const workerBase = getHlsProxyBaseUrl();
+  const tryWorker = async (): Promise<UpstreamTextResult | null> => {
+    const tok = signHlsToken(url, "f", referer, { cookie: options?.cookie, isApi: options?.isApi });
+    const res = await fetch(`${workerBase}/api/hls/f?t=${tok}`, {
+      cache: "no-store",
+      signal: combinedSignal,
+    });
+    if (!res.ok) return null;
+    const finalUrl = res.headers.get("x-final-url") || url;
+    const cookies = res.headers.get("x-upstream-cookies") || undefined;
+    const entry: UpstreamTextResult = { text: await res.text(), finalUrl, ...(cookies ? { cookies } : {}) };
+    TEXT_CACHE.set(cacheKey, { ...entry, at: Date.now() });
+    return entry;
+  };
 
   // When running on Vercel with an external proxy worker configured, route SSR text
   // fetches through the worker first so AWS Lambda datacenter IP blocks are bypassed.
   if (workerBase && process.env.VERCEL) {
     try {
-      const tok = signHlsToken(url, "f", referer);
-      const res = await fetch(`${workerBase}/api/hls/f?t=${tok}`, {
-        cache: "no-store",
-        signal: combinedSignal,
-      });
-      if (res.ok) {
-        const finalUrl = res.headers.get("x-final-url") || url;
-        const entry = { text: await res.text(), finalUrl };
-        TEXT_CACHE.set(url, { ...entry, at: Date.now() });
-        return entry;
-      }
+      const viaWorker = await tryWorker();
+      if (viaWorker) return viaWorker;
     } catch {
       if (externalSignal?.aborted) return null;
     }
@@ -157,22 +226,36 @@ export async function fetchUpstreamText(
 
   const origin = new URL(referer).origin;
   try {
+    const reqHeaders: Record<string, string> = {
+      "User-Agent": PROXY_CHROME_UA,
+      Referer: referer,
+      Origin: origin,
+      Accept: options?.isApi ? "*/*" : "text/html,application/xhtml+xml,*/*;q=0.8",
+    };
+    if (options?.isApi) {
+      reqHeaders["Sec-Fetch-Site"] = "same-origin";
+      reqHeaders["Sec-Fetch-Mode"] = "cors";
+      reqHeaders["Sec-Fetch-Dest"] = "empty";
+    }
+    if (options?.cookie) {
+      reqHeaders.Cookie = options.cookie;
+    }
     const res = await fetch(url, {
-      headers: {
-        "User-Agent": PROXY_CHROME_UA,
-        Referer: referer,
-        Origin: origin,
-        Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
-      },
+      headers: reqHeaders,
       cache: "no-store",
       signal: combinedSignal,
     });
     if (res.ok) {
-      const entry = { text: await res.text(), finalUrl: res.url || url };
-      TEXT_CACHE.set(url, { ...entry, at: Date.now() });
+      const cookies = extractCookies(res.headers);
+      const entry: UpstreamTextResult = {
+        text: await res.text(),
+        finalUrl: res.url || url,
+        ...(cookies ? { cookies } : {}),
+      };
+      TEXT_CACHE.set(cacheKey, { ...entry, at: Date.now() });
       return entry;
     }
-    if (res.status !== 403) {
+    if (res.status !== 403 && res.status !== 429) {
       return null;
     }
   } catch {
@@ -182,25 +265,16 @@ export async function fetchUpstreamText(
   // Fallback to external worker if configured (even outside Vercel) before trying curl
   if (workerBase && !process.env.VERCEL) {
     try {
-      const tok = signHlsToken(url, "f", referer);
-      const res = await fetch(`${workerBase}/api/hls/f?t=${tok}`, {
-        cache: "no-store",
-        signal: combinedSignal,
-      });
-      if (res.ok) {
-        const finalUrl = res.headers.get("x-final-url") || url;
-        const entry = { text: await res.text(), finalUrl };
-        TEXT_CACHE.set(url, { ...entry, at: Date.now() });
-        return entry;
-      }
+      const viaWorker = await tryWorker();
+      if (viaWorker) return viaWorker;
     } catch {
       if (externalSignal?.aborted) return null;
     }
   }
 
-  const viaCurl = await fetchViaCurl(url, referer, Math.max(1, Math.ceil(timeoutMs / 1000)), externalSignal);
+  const viaCurl = await fetchViaCurl(url, referer, Math.max(1, Math.ceil(timeoutMs / 1000)), externalSignal, options);
   if (!viaCurl) return null;
-  const entry = { text: viaCurl, finalUrl: url };
-  TEXT_CACHE.set(url, { ...entry, at: Date.now() });
+  const entry: UpstreamTextResult = { text: viaCurl, finalUrl: url };
+  TEXT_CACHE.set(cacheKey, { ...entry, at: Date.now() });
   return entry;
 }

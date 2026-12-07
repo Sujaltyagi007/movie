@@ -51,22 +51,14 @@ async function Browse({ type, searchParams }: { type: MediaType; searchParams: S
     getFeedPage(feed, page),
   ]);
 
-  const title = feed.list
-    ? lists[feed.list]?.title ?? "Results"
-    : feed.genre
-      ? genres.find((g) => g.id === feed.genre)?.name ?? "Results"
-      : feed.provider
-        ? providers.find((p) => p.id === feed.provider)?.name ?? "Results"
-        : "Results";
-
+  const title = feed.list ? lists[feed.list]?.title ?? "Results" : feed.genre ? genres.find((g) => g.id === feed.genre)?.name ?? "Results" : feed.provider ? providers.find((p) => p.id === feed.provider)?.name ?? "Results" : "Results";
   const chip = "rounded-full px-3 py-1.5 text-xs font-medium transition sm:px-4 sm:py-2 sm:text-sm";
   const chipIdle = "bg-paper/70 text-ink/70 ring-1 ring-ink/5 hover:bg-paper hover:text-ink";
   const chipActive = "bg-ink text-paper shadow-md";
   const listActive = (key: string) => !feed.genre && !feed.provider && (feed.list ?? "popular") === key;
 
   const genreOptions: FilterOption[] = genres.map((g) => ({
-    id: g.id,
-    name: g.name,
+    id: g.id, name: g.name,
     active: feed.genre === g.id,
     href: feed.genre === g.id ? hrefFor(type, { provider: feed.provider }) : hrefFor(type, { genre: g.id, provider: feed.provider }),
   }));

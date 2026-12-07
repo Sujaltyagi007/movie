@@ -5,17 +5,18 @@ export async function GET(req: NextRequest) {
   const t = req.nextUrl.searchParams.get("t");
   if (!t) return new Response("missing token", { status: 400 });
 
-  let tok: { u: string; k: string };
+  let tok: { u: string; k: string; r?: string };
   try {
     tok = verifyHlsToken(t);
   } catch {
     return new Response("bad token", { status: 401 });
   }
 
-  const upstream = await fetchUpstreamText(tok.u, getMediaReferer(), 10_000, req.signal);
+  const referer = tok.r || getMediaReferer();
+  const upstream = await fetchUpstreamText(tok.u, referer, 10_000, req.signal);
   if (!upstream) return new Response("upstream unavailable", { status: 502 });
 
-  const out = rewriteHlsManifest(upstream.text, upstream.finalUrl);
+  const out = rewriteHlsManifest(upstream.text, upstream.finalUrl, tok.r);
 
   return new Response(out, {
     headers: {

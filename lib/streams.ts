@@ -5,6 +5,8 @@ export type StreamSource = {
   readonly label: string;
   readonly kind: StreamKind;
   readonly manifestUrl: string;
+  readonly providerId?: string;
+  readonly resolvedAt?: number;
 };
 
 export type StreamSubtitle = { url: string; language: string; label: string };

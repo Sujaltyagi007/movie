@@ -5,14 +5,14 @@ export async function GET(req: NextRequest) {
   const t = req.nextUrl.searchParams.get("t");
   if (!t) return new Response("missing token", { status: 400 });
 
-  let tok: { u: string; k: string };
+  let tok: { u: string; k: string; r?: string };
   try {
     tok = verifyHlsToken(t);
   } catch {
     return new Response("bad token", { status: 401 });
   }
 
-  const referer = getMediaReferer();
+  const referer = tok.r || getMediaReferer();
   const headers: Record<string, string> = {
     Referer: referer,
     Origin: new URL(referer).origin,

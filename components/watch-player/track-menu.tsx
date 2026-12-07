@@ -16,8 +16,8 @@ export function TrackMenu({ label, icon: Icon, summary, items, activeId, offOpti
   onClose: () => void;
 }) {
   return (
-    <div className="relative">
-      <button type="button" onClick={onToggle} aria-label={label} className={`flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium hover:bg-white/15 sm:h-8 ${open || highlighted ? "bg-white/15 text-amber-300" : ""}`}>
+    <div className="relative shrink-0">
+      <button type="button" onClick={onToggle} aria-label={label} className={`flex h-8 items-center gap-1 rounded-lg px-1.5 text-xs font-medium hover:bg-white/15 sm:px-2 ${open || highlighted ? "bg-white/15 text-amber-300" : ""}`}>
         <Icon className="size-4" />
         <span className="hidden md:inline">{summary}</span>
       </button>
