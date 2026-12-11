@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 import { AlertCircle } from "lucide-react";
 import { getMovie, getTv } from "@/lib/tmdb";
 import { BackLink } from "@/components/detail";
-import { buildProxyUrl, getMediaBaseUrl, getMediaReferer } from "@/lib/hls-proxy";
 import type { StreamSource } from "@/lib/streams";
 import { resolveManifests } from "@/lib/vidly-resolve";
 import { WatchPlayer } from "@/components/watch-player";
+import { buildProxyUrl, getMediaReferer } from "@/lib/hls-proxy";
 import { PlayerPlaceholder } from "@/components/player-placeholder";
 
 type Params = PageProps<"/watch/[kind]/[id]">;
@@ -43,50 +43,31 @@ async function Watch({ params, searchParams }: Params) {
   const mediaKind = kind === "tv" ? "tv" : "movie";
   const season = mediaKind === "tv" && typeof sp.season === "string" ? Number(sp.season) || 1 : mediaKind === "tv" ? 1 : undefined;
   const episode = mediaKind === "tv" && typeof sp.episode === "string" ? Number(sp.episode) || 1 : mediaKind === "tv" ? 1 : undefined;
-
-  const [details, resolvedServers] = await Promise.all([
-    (mediaKind === "tv" ? getTv(id) : getMovie(id)).catch(() => null),
-    resolveManifests(mediaKind, id, season, episode),
-  ]);
-
+  const [details, resolvedServers] = await Promise.all([(mediaKind === "tv" ? getTv(id) : getMovie(id)).catch(() => null), resolveManifests(mediaKind, id, season, episode)]);
   const title = details?.title ?? "Title";
   const label = mediaKind === "tv" && season !== undefined && episode !== undefined ? `S${season} · E${episode}` : null;
   const backHref = `/${mediaKind}/${id}`;
-
   let prevEpisode: { readonly href: string; readonly label: string } | null = null;
   let nextEpisode: { readonly href: string; readonly label: string } | null = null;
   if (mediaKind === "tv" && season !== undefined && episode !== undefined && details && "seasons" in details) {
     const seasons = details.seasons.filter((s) => s.number > 0 && s.episodes > 0);
     const cur = seasons.find((s) => s.number === season);
-    if (episode > 1) {
-      prevEpisode = { href: `/watch/tv/${id}?season=${season}&episode=${episode - 1}`, label: `S${season} · E${episode - 1}` };
-    } else {
+    if (episode > 1) { prevEpisode = { href: `/watch/tv/${id}?season=${season}&episode=${episode - 1}`, label: `S${season} · E${episode - 1}` } }
+    else {
       const prevSeason = [...seasons].reverse().find((s) => s.number < season);
-      if (prevSeason) {
-        prevEpisode = { href: `/watch/tv/${id}?season=${prevSeason.number}&episode=${prevSeason.episodes}`, label: `S${prevSeason.number} · E${prevSeason.episodes}` };
-      }
+      if (prevSeason) { prevEpisode = { href: `/watch/tv/${id}?season=${prevSeason.number}&episode=${prevSeason.episodes}`, label: `S${prevSeason.number} · E${prevSeason.episodes}` } }
     }
-    if (cur && episode < cur.episodes) {
-      nextEpisode = { href: `/watch/tv/${id}?season=${season}&episode=${episode + 1}`, label: `S${season} · E${episode + 1}` };
-    } else {
+    if (cur && episode < cur.episodes) { nextEpisode = { href: `/watch/tv/${id}?season=${season}&episode=${episode + 1}`, label: `S${season} · E${episode + 1}` } }
+    else {
       const nextSeason = seasons.find((s) => s.number > season);
-      if (nextSeason) {
-        nextEpisode = { href: `/watch/tv/${id}?season=${nextSeason.number}&episode=1`, label: `S${nextSeason.number} · E1` };
-      }
+      if (nextSeason) { nextEpisode = { href: `/watch/tv/${id}?season=${nextSeason.number}&episode=1`, label: `S${nextSeason.number} · E1` } }
     }
   }
 
   const servers: readonly StreamSource[] = resolvedServers.map((s) => ({
-    id: s.id,
-    providerId: s.providerId,
-    label: s.label,
-    kind: "hls",
-    manifestUrl: s.url ? buildProxyUrl(s.url, "m", getMediaReferer(), s.cookie ? { cookie: s.cookie } : undefined) : "",
+    id: s.id, providerId: s.providerId, label: s.label, kind: "hls", manifestUrl: s.url ? buildProxyUrl(s.url, "m", getMediaReferer(), s.cookie ? { cookie: s.cookie } : undefined) : "",
     resolvedAt: s.resolvedAt,
   }));
-  const directEmbedUrl = `${getMediaBaseUrl()}/${
-    mediaKind === "tv" ? `tv/${id}/${season ?? 1}/${episode ?? 1}` : `movie/${id}`
-  }`;
   const hasPlayableStream = servers.some((s) => s.manifestUrl.length > 0);
 
   return (
@@ -103,11 +84,10 @@ async function Watch({ params, searchParams }: Params) {
         </h1>
       </div>
 
-      {hasPlayableStream || Boolean(directEmbedUrl) ? (
+      {hasPlayableStream ? (
         <WatchPlayer
           key={label ? `${mediaKind}:${id}:${label}` : `${mediaKind}:${id}`}
           servers={servers}
-          directEmbedUrl={directEmbedUrl}
           mediaKind={mediaKind}
           tmdbId={id}
           season={season}

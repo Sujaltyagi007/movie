@@ -29,7 +29,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   }));
 
   return Response.json({ servers }, {
-    status: servers.length > 0 ? 200 : 404,
+    status: 200,
     headers: { "Cache-Control": "no-store" },
   });
 }

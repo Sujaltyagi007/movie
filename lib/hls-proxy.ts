@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { fetchUpstreamTextViaNode } from "@/lib/upstream-fetch";
+import { cookieHeaderFrom, fetchUpstreamTextViaNode } from "@/lib/egress-fetch";
 
 export const PROXY_CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -17,11 +17,6 @@ function getSecret(): string {
   const secret = process.env.HLS_PROXY_SECRET?.trim() || process.env.PROXY_SECRET?.trim();
   if (!secret) throw new Error("Missing HLS_PROXY_SECRET environment variable");
   return secret;
-}
-
-export function getHlsProxyBaseUrl(): string {
-  const raw = process.env.HLS_PROXY_BASE_URL?.trim() || process.env.NEXT_PUBLIC_HLS_PROXY_BASE?.trim() || "";
-  return raw.replace(/\/+$/, "");
 }
 
 export function getMediaBaseUrl(): string {
@@ -77,10 +72,8 @@ export function buildProxyUrl(
   referer?: string,
   extra?: { readonly cookie?: string; readonly isApi?: boolean },
 ): string {
-  const prefix = getHlsProxyBaseUrl();
   const tok = signHlsToken(url, kind, referer, extra);
-  const path = kind === "m" ? `/api/hls/p?t=${tok}` : `/api/hls/s?t=${tok}`;
-  return prefix ? `${prefix}${path}` : path;
+  return kind === "m" ? `/api/hls/p?t=${tok}` : `/api/hls/s?t=${tok}`;
 }
 
 export function rewriteHlsManifest(
@@ -223,10 +216,11 @@ export async function fetchUpstreamText(
       signal: combinedSignal,
     });
     if (!r?.ok || r.text === undefined) return null;
+    const cookies = r.cookies?.length ? cookieHeaderFrom(r.cookies) : undefined;
     const entry: UpstreamTextResult = {
       text: r.text,
       finalUrl: r.finalUrl,
-      ...(r.cookies ? { cookies: r.cookies } : {}),
+      ...(cookies ? { cookies } : {}),
     };
     TEXT_CACHE.set(cacheKey, { ...entry, at: Date.now() });
     return entry;
@@ -234,36 +228,12 @@ export async function fetchUpstreamText(
 
   const combinedSignal = externalSignal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), externalSignal]) : AbortSignal.timeout(timeoutMs);
 
-  const workerBase = getHlsProxyBaseUrl();
-  const tryWorker = async (): Promise<UpstreamTextResult | null> => {
-    const tok = signHlsToken(url, "f", referer, { cookie: options?.cookie, isApi: options?.isApi });
-    const res = await fetch(`${workerBase}/api/hls/f?t=${tok}`, {
-      cache: "no-store",
-      signal: combinedSignal,
-    });
-    if (!res.ok) return null;
-    const finalUrl = res.headers.get("x-final-url") || url;
-    const cookies = res.headers.get("x-upstream-cookies") || undefined;
-    const entry: UpstreamTextResult = { text: await res.text(), finalUrl, ...(cookies ? { cookies } : {}) };
-    TEXT_CACHE.set(cacheKey, { ...entry, at: Date.now() });
-    return entry;
-  };
-
-
   if (process.env.VERCEL) {
     try {
       const direct = await tryDirectNode();
       if (direct) return direct;
     } catch {
       if (externalSignal?.aborted) return null;
-    }
-    if (workerBase) {
-      try {
-        const viaWorker = await tryWorker();
-        if (viaWorker) return viaWorker;
-      } catch {
-        if (externalSignal?.aborted) return null;
-      }
     }
     return null;
   }
@@ -311,14 +281,12 @@ export async function fetchUpstreamText(
     if (externalSignal?.aborted) return null;
   }
 
-  // Fallback to external worker if configured (even outside Vercel) before trying curl
-  if (workerBase && !process.env.VERCEL) {
-    try {
-      const viaWorker = await tryWorker();
-      if (viaWorker) return viaWorker;
-    } catch {
-      if (externalSignal?.aborted) return null;
-    }
+  // Fallback to egress-fetch chain (jina/relay/proxy/direct) before curl
+  try {
+    const viaEgress = await tryDirectNode();
+    if (viaEgress) return viaEgress;
+  } catch {
+    if (externalSignal?.aborted) return null;
   }
 
   const viaCurl = await fetchViaCurl(url, referer, Math.max(1, Math.ceil(timeoutMs / 1000)), externalSignal, options);

@@ -1,14 +1,22 @@
 import { NextRequest } from "next/server";
-import { getHlsProxyBaseUrl, getMediaReferer, PROXY_CHROME_UA, PROXY_CLIENT_HINTS, verifyHlsToken } from "@/lib/hls-proxy";
+import { Agent, fetch as undiciFetch } from "undici";
+import { getMediaReferer, PROXY_CHROME_UA, PROXY_CLIENT_HINTS, verifyHlsToken } from "@/lib/hls-proxy";
+
+export const maxDuration = 60;
+
+const segmentAgent = new Agent({
+  connections: 32,
+  pipelining: 1,
+  keepAliveTimeout: 30_000,
+  keepAliveMaxTimeout: 60_000,
+  headersTimeout: 12_000,
+  bodyTimeout: 30_000,
+  connect: { family: 4, timeout: 6_000 },
+});
 
 export async function GET(req: NextRequest) {
   const t = req.nextUrl.searchParams.get("t");
   if (!t) return new Response("missing token", { status: 400 });
-
-  const workerBase = getHlsProxyBaseUrl();
-  if (workerBase && process.env.VERCEL && req.nextUrl.searchParams.get("d") !== "1") {
-    return Response.redirect(`${workerBase}/api/hls/s?t=${encodeURIComponent(t)}`, 307);
-  }
 
   let tok: { u: string; k: string; r?: string; c?: string };
   try {
@@ -32,22 +40,32 @@ export async function GET(req: NextRequest) {
   if (range) headers.Range = range;
   if (tok.c) headers.Cookie = tok.c;
 
-  let up: Response;
-  try {
-    up = await fetch(tok.u, {
-      headers,
-      cache: "no-store",
-      signal: AbortSignal.any([req.signal, AbortSignal.timeout(15_000)]),
-    });
-  } catch {
-    return new Response("upstream timeout", { status: 502 });
+  let up: Awaited<ReturnType<typeof undiciFetch>> | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (req.signal.aborted) return new Response("aborted", { status: 499 });
+    try {
+      up = await undiciFetch(tok.u, {
+        dispatcher: segmentAgent,
+        headers,
+        redirect: "follow",
+        signal: req.signal,
+      });
+      break;
+    } catch {
+      if (attempt === 1 || req.signal.aborted) {
+        return new Response("upstream timeout", { status: 502 });
+      }
+    }
   }
-  if (!up.ok && up.status !== 206) return new Response(`upstream ${up.status}`, { status: 502 });
+  if (!up || (!up.ok && up.status !== 206)) {
+    return new Response(`upstream ${up?.status ?? 502}`, { status: 502 });
+  }
 
   const outHeaders = new Headers({
     "Content-Type": up.headers.get("content-type") ?? "video/mp2t",
     "Cache-Control": "public, max-age=31536000, immutable",
     "Access-Control-Allow-Origin": "*",
+    "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
   });
   const acceptRanges = up.headers.get("accept-ranges");
   if (acceptRanges) outHeaders.set("Accept-Ranges", acceptRanges);
@@ -55,5 +73,5 @@ export async function GET(req: NextRequest) {
   if (contentRange) outHeaders.set("Content-Range", contentRange);
   const contentLength = up.headers.get("content-length");
   if (contentLength) outHeaders.set("Content-Length", contentLength);
-  return new Response(up.body, { status: up.status, headers: outHeaders });
+  return new Response(up.body as ReadableStream<Uint8Array> | null, { status: up.status, headers: outHeaders });
 }

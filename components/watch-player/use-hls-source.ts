@@ -6,14 +6,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 
 export type PendingSwitch = { readonly time: number; readonly play: boolean };
 
-export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onReady, onFatal }: {
-  videoRef: RefObject<HTMLVideoElement | null>;
-  source: StreamSource | undefined;
-  retryKey: number;
-  pendingSwitchRef: RefObject<PendingSwitch | null>;
-  onReady: () => void;
-  onFatal: (reason?: string, statusCode?: number) => void;
-}) {
+export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onReady, onFatal }: { videoRef: RefObject<HTMLVideoElement | null>; source: StreamSource | undefined; retryKey: number; pendingSwitchRef: RefObject<PendingSwitch | null>; onReady: () => void; onFatal: (reason?: string, statusCode?: number) => void; }) {
   const hlsRef = useRef<Hls | null>(null);
   const lastSubIdRef = useRef<number>(0);
   const wasPlayingOnAudioSwitchRef = useRef(false);
@@ -27,7 +20,6 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
   useEffect(() => {
     const video = videoRef.current;
     if (video === null || source === undefined || !source.manifestUrl) return;
-
     if (hlsRef.current !== null) {
       hlsRef.current.destroy();
       hlsRef.current = null;
@@ -68,41 +60,26 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
         };
         cleanupMetaListener = () => video.removeEventListener("loadedmetadata", onMeta);
         video.addEventListener("loadedmetadata", onMeta);
-        if (pending.play) {
-          void video.play().catch(() => undefined);
-        }
+        if (pending.play) { void video.play().catch(() => undefined) }
       }
     };
 
     if (source.kind === "hls" && Hls.isSupported()) {
-      const initialStartPos =
-        pendingSwitchRef.current && pendingSwitchRef.current.time > 0 ? pendingSwitchRef.current.time : -1;
+      const initialStartPos = pendingSwitchRef.current && pendingSwitchRef.current.time > 0 ? pendingSwitchRef.current.time : -1;
       const hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-        startPosition: initialStartPos,
-        startFragPrefetch: true,
-        maxBufferLength: 30,
-        maxMaxBufferLength: 120,
-        backBufferLength: 30,
-        abrMaxWithRealBitrate: true,
-        abrBandWidthFactor: 0.7,
-        abrBandWidthUpFactor: 0.5,
-        abrEwmaDefaultEstimate: 3_000_000,
-        manifestLoadingTimeOut: 10_000,
-        fragLoadingTimeOut: 12_000,
-        fragLoadingMaxRetry: 3,
+        enableWorker: true, lowLatencyMode: false, startPosition: initialStartPos,
+        startFragPrefetch: true, capLevelToPlayerSize: true, maxBufferLength: 45,
+        maxMaxBufferLength: 150, backBufferLength: 30, maxBufferHole: 0.5,
+        nudgeOffset: 0.2, nudgeMaxRetry: 5, abrMaxWithRealBitrate: true,
+        abrBandWidthFactor: 0.85, abrBandWidthUpFactor: 0.8, abrEwmaDefaultEstimate: 800_000,
+        manifestLoadingTimeOut: 10_000, fragLoadingTimeOut: 10_000, fragLoadingMaxRetry: 2,
+        fragLoadingRetryDelay: 300, fragLoadingMaxRetryTimeout: 5_000,
       });
       hlsRef.current = hls;
 
       const syncAudio = (): void => {
-        const opts = hls.audioTracks.map((t, i) => ({
-          id: i,
-          name: t.name || t.lang?.toUpperCase() || `Audio ${i + 1}`,
-          lang: t.lang ?? "",
-        }));
+        const opts = hls.audioTracks.map((t, i) => ({ id: i, name: t.name || t.lang?.toUpperCase() || `Audio ${i + 1}`, lang: t.lang ?? "" }));
         setAudioTracks(opts);
-
         if (!appliedAudioPref && opts.length > 1) {
           appliedAudioPref = true;
           const pref = readPrefs().audioLang?.toLowerCase();
@@ -115,11 +92,7 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
       };
 
       const syncSubs = (): void => {
-        const opts = hls.subtitleTracks.map((t, i) => ({
-          id: i,
-          name: t.name || t.lang?.toUpperCase() || `Subtitle ${i + 1}`,
-          lang: t.lang ?? "",
-        }));
+        const opts = hls.subtitleTracks.map((t, i) => ({ id: i, name: t.name || t.lang?.toUpperCase() || `Subtitle ${i + 1}`, lang: t.lang ?? "" }));
         setSubtitleTracks(opts);
 
         if (!appliedSubPref && opts.length > 0) {
@@ -141,23 +114,28 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
 
       const syncLevels = (): void => {
         setQualityLevels(
-          hls.levels
-            .map((lvl, i) => ({
-              id: i,
-              height: lvl.height || 0,
-              label: lvl.height ? `${lvl.height}p` : `Level ${i + 1}`,
-            }))
-            .sort((a, b) => b.height - a.height),
+          hls.levels.map((lvl, i) => ({ id: i, height: lvl.height || 0, label: lvl.height ? `${lvl.height}p` : `Level ${i + 1}` })).sort((a, b) => b.height - a.height),
         );
         setActiveQualityId(hls.currentLevel);
       };
 
       let networkRetries = 0;
       let mediaRetries = 0;
+      let consecutiveFragFails = 0;
+      let fatalFired = false;
+
+      const triggerFatal = (msg: string, code?: number): void => {
+        if (fatalFired || disposed) return;
+        fatalFired = true;
+        hls.destroy();
+        if (hlsRef.current === hls) hlsRef.current = null;
+        onFatal(msg, code);
+      };
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         networkRetries = 0;
         mediaRetries = 0;
+        consecutiveFragFails = 0;
         onReady();
         syncLevels();
         syncAudio();
@@ -168,6 +146,7 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         networkRetries = 0;
         mediaRetries = 0;
+        consecutiveFragFails = 0;
       });
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, syncAudio);
       hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, (_e, data) => {
@@ -183,7 +162,15 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
         setActiveQualityId(hls.autoLevelEnabled ? -1 : hls.currentLevel);
       });
       hls.on(Hls.Events.ERROR, (_e, data) => {
-        if (!data.fatal) return;
+        if (fatalFired || disposed) return;
+        if (!data.fatal) {
+          if (data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR || data.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT) {
+            consecutiveFragFails += 1;
+            if (consecutiveFragFails === 1 && hls.levels.length > 1 && hls.currentLevel > 0) { hls.nextLoadLevel = 0 }
+            if (consecutiveFragFails >= 2) { triggerFatal("Stream is too slow or stalled.", data.response?.code) }
+          }
+          return;
+        }
         const statusCode = data.response?.code;
         console.error("[WatchPlayer] fatal HLS error:", {
           type: data.type,
@@ -192,24 +179,17 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
           code: statusCode,
           url: data.url,
         });
-        const isManifestBlock =
-          data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
-          data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT ||
-          statusCode === 502 ||
-          statusCode === 403 ||
-          statusCode === 401;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !isManifestBlock && networkRetries < 2) {
+        const isImmediateFailover = data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT || data.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT || statusCode === 502 || statusCode === 403 || statusCode === 401;
+        const isCodecError = data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !isImmediateFailover && networkRetries < 2) {
           networkRetries += 1;
           hls.startLoad();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !isCodecError && mediaRetries < 2) {
           mediaRetries += 1;
           hls.recoverMediaError();
         } else {
-          const msg =
-            data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR
-              ? "Your browser does not support this stream's video codec (HEVC/H.265)."
-              : `${data.details}${statusCode ? ` (HTTP ${statusCode})` : ""}`;
-          onFatal(msg, statusCode);
+          const msg = isCodecError ? "Your browser does not support this stream's video codec (HEVC/H.265)." : `${data.details}${statusCode ? ` (HTTP ${statusCode})` : ""}`;
+          triggerFatal(msg, statusCode);
         }
       });
 
@@ -241,7 +221,6 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
         hlsRef.current = null;
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, retryKey]);
 
   const selectAudio = useCallback((id: number): void => {
@@ -254,7 +233,6 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
       const lang = track?.lang || track?.name;
       if (lang) writePrefs({ audioLang: lang.slice(0, 3) });
       if (video && wasPlayingOnAudioSwitchRef.current) {
-        // Keep playback moving smoothly across the audio buffer swap
         queueMicrotask(() => {
           if (video.paused) void video.play().catch(() => undefined);
         });

@@ -2,26 +2,31 @@ import { io } from "next/cache";
 import { decryptSealedPayload } from "./media/decrypt";
 import { fetchUpstreamText, getMediaBaseUrl, getMediaReferer } from "./hls-proxy";
 
+const IMG_MEDIA_M3U8_RE = /https:\/\/img\.[a-z0-9.-]+\/media\/[^"'\\\s<>]+\.m3u8/i;
 const GENERIC_M3U8_RE = /https?:\/\/[^"'\s<>\\]+\.m3u8(?:\?[^"'\s<>\\]*)?/i;
 const TTL_MS = 45_000;
 const SESSION_TTL_MS = 20_000;
-const RACE_DEADLINE_MS = 3_200;
+const RACE_DEADLINE_MS = 900;
 
 const HEVC_ONLY_PROVIDERS = new Set(["prism"]);
 
 const QUALITY_BONUS: Readonly<Record<string, number>> = {
-  zephyr: 30,
-  comet: 25,
-  citadel: 20,
-  flux: 18,
-  ember: 16,
-  nimbus: 12,
+  comet: 28,
+  citadel: 24,
+  flux: 22,
+  ember: 20,
+  singularity: 18,
+  nimbus: 16,
+  orbit: 15,
+  zephyr: 10,
 };
 
 const PROVIDER_TAG_FALLBACK: Readonly<Record<string, string>> = {
   zephyr: "4K",
   comet: "HD",
   nimbus: "HD",
+  orbit: "HD",
+  singularity: "HD",
   citadel: "Multi",
   flux: "Multi",
   ember: "Multi",
@@ -84,7 +89,7 @@ export function extractManifestUrl(html: string): string | null {
     const preferred = hostRe.exec(html)?.[0];
     if (preferred) return preferred;
   }
-  return GENERIC_M3U8_RE.exec(html)?.[0] ?? null;
+  return IMG_MEDIA_M3U8_RE.exec(html)?.[0] ?? GENERIC_M3U8_RE.exec(html)?.[0] ?? null;
 }
 
 function parseVidlyRsc(html: string): { readonly token: string | null; readonly payload: SealedPayload | null } {
@@ -127,10 +132,29 @@ function pickHlsStreams(streams: readonly SealedStream[] | undefined): readonly 
   });
 }
 
-async function countManifestAudioTracks(url: string, referer: string, signal?: AbortSignal): Promise<number> {
-  const res = await fetchUpstreamText(url, referer, 2_500, signal);
-  if (!res) return 0;
-  return (res.text.match(/^#EXT-X-MEDIA:TYPE=AUDIO\b/gm) ?? []).length;
+function isHevcOnlyManifest(manifestText: string): boolean {
+  const streamInfs = manifestText.match(/^#EXT-X-STREAM-INF:[^\r\n]*/gm);
+  if (!streamInfs || streamInfs.length === 0) return false;
+  const codecsList = streamInfs
+    .map((line) => /CODECS="([^"]+)"/i.exec(line)?.[1] ?? "")
+    .filter(Boolean);
+  if (codecsList.length === 0) return false;
+  const hasHevc = codecsList.some((c) => /(?:^|,)\s*(?:hvc1|hev1)\./i.test(c));
+  const hasCompatible = codecsList.some((c) => /(?:^|,)\s*(?:avc1|vp09|vp9|av01)\./i.test(c));
+  return hasHevc && !hasCompatible;
+}
+
+async function probeManifest(
+  url: string,
+  referer: string,
+  signal?: AbortSignal,
+): Promise<{ readonly audioCount: number; readonly hevcOnly: boolean }> {
+  const res = await fetchUpstreamText(url, referer, 2_500, signal, { isManifest: true });
+  if (!res) return { audioCount: 0, hevcOnly: false };
+  return {
+    audioCount: (res.text.match(/^#EXT-X-MEDIA:TYPE=AUDIO\b/gm) ?? []).length,
+    hevcOnly: isHevcOnlyManifest(res.text),
+  };
 }
 
 function formatCatalogLabel(providerId: string, rawLabel?: string, rawTag?: string): string {
@@ -153,10 +177,12 @@ async function buildCandidateFromStreams(
   const primaryUrl = streams[0].url;
   const distinctLangs = new Set(streams.map((s) => s.language?.trim()).filter(Boolean));
   const shouldProbe = distinctLangs.size <= 1 && (probeEmbeddedAudio || EMBEDDED_AUDIO_PROVIDERS.has(providerId));
-  const audioCount = shouldProbe ? await countManifestAudioTracks(primaryUrl, getMediaReferer(), signal) : 0;
+  const probed = shouldProbe ? await probeManifest(primaryUrl, getMediaReferer(), signal) : { audioCount: 0, hevcOnly: false };
+  const audioCount = probed.audioCount;
   const multiAudioBonus = audioCount > 1 ? 100 + audioCount : 0;
   const multiStreamBonus = distinctLangs.size > 1 ? 85 + distinctLangs.size : 0;
-  const score = multiAudioBonus + multiStreamBonus + (QUALITY_BONUS[providerId] ?? 5);
+  const hevcPenalty = probed.hevcOnly ? -1000 : 0;
+  const score = multiAudioBonus + multiStreamBonus + (QUALITY_BONUS[providerId] ?? 5) + hevcPenalty;
 
   if (distinctLangs.size > 1) {
     return {
@@ -190,6 +216,11 @@ async function buildCandidateFromStreams(
   };
 }
 
+type ProviderFetchOutcome =
+  | { readonly status: "ok"; readonly candidate: CandidateResult }
+  | { readonly status: "empty"; readonly providerId: string }
+  | { readonly status: "transient" };
+
 async function fetchProviderCandidate(
   base: string,
   pageReferer: string,
@@ -203,7 +234,7 @@ async function fetchProviderCandidate(
   signal?: AbortSignal,
   cookies?: string,
   skipCache?: boolean,
-): Promise<CandidateResult | null> {
+): Promise<ProviderFetchOutcome> {
   const qs = new URLSearchParams({ kind, provider: providerId, t: token, tmdb: tmdbId });
   if (kind === "tv") {
     qs.set("s", String(season ?? 1));
@@ -214,21 +245,24 @@ async function fetchProviderCandidate(
     isApi: true,
     skipCache,
   });
-  if (!res) return null;
+  if (!res) return { status: "transient" };
   const decoded = decryptSealedPayload(res.text);
-  if (!decoded || typeof decoded !== "object") return null;
+  if (!decoded || typeof decoded !== "object") return { status: "transient" };
 
   const streams = pickHlsStreams((decoded as SealedPayload).streams);
-  return buildCandidateFromStreams(providerId, providerLabel, streams, false, signal, res.cookies ?? cookies);
+  if (streams.length === 0) return { status: "empty", providerId };
+  const candidate = await buildCandidateFromStreams(providerId, providerLabel, streams, false, signal, res.cookies ?? cookies);
+  return candidate ? { status: "ok", candidate } : { status: "empty", providerId };
 }
 
 async function raceCandidates(
-  tasks: readonly { readonly id: string; readonly run: (signal: AbortSignal) => Promise<CandidateResult | null> }[],
+  tasks: readonly { readonly id: string; readonly run: (signal: AbortSignal) => Promise<ProviderFetchOutcome> }[],
   hasInitialStream: boolean,
-): Promise<readonly CandidateResult[]> {
-  if (tasks.length === 0) return [];
+): Promise<{ readonly candidates: readonly CandidateResult[]; readonly emptyIds: ReadonlySet<string> }> {
+  if (tasks.length === 0) return { candidates: [], emptyIds: new Set() };
   const controller = new AbortController();
   const collected: CandidateResult[] = [];
+  const emptyIds = new Set<string>();
 
   await new Promise<void>((resolve) => {
     let done = false;
@@ -251,7 +285,10 @@ async function raceCandidates(
 
     let remaining = tasks.length;
     for (const task of tasks) {
-      task.run(controller.signal).then((res) => { if (res) collected.push(res) })
+      task.run(controller.signal).then((outcome) => {
+        if (outcome.status === "ok") collected.push(outcome.candidate);
+        else if (outcome.status === "empty") emptyIds.add(outcome.providerId);
+      })
         .catch(() => undefined).finally(() => {
           remaining -= 1;
           if (remaining === 0) {
@@ -263,7 +300,7 @@ async function raceCandidates(
     }
   });
 
-  return collected;
+  return { candidates: collected, emptyIds };
 }
 
 function buildMediaKey(kind: "movie" | "tv", tmdbId: string, season?: number, episode?: number): string {
@@ -312,65 +349,69 @@ export async function resolveManifests(
   const initialLabel = payload?.provider?.label ?? "Edge";
   const initialStreams = pickHlsStreams(payload?.streams);
 
-  let initialCandidate: CandidateResult | null = null;
-  if (initialStreams.length > 0 && !HEVC_ONLY_PROVIDERS.has(initialProvider)) {
-    initialCandidate = await buildCandidateFromStreams(
-      initialProvider || "edge",
-      initialLabel,
-      initialStreams,
-      true,
-      undefined,
-      cookies,
-    );
-  }
+  const initialPromise: Promise<CandidateResult | null> =
+    initialStreams.length > 0 && !HEVC_ONLY_PROVIDERS.has(initialProvider)
+      ? buildCandidateFromStreams(
+          initialProvider || "edge",
+          initialLabel,
+          initialStreams,
+          true,
+          undefined,
+          cookies,
+        )
+      : Promise.resolve(null);
 
   const failedIds = new Set<string>([
     ...HEVC_ONLY_PROVIDERS,
     ...(payload?.failed?.map((f) => f.id) ?? []),
   ]);
-  const catalog = (payload?.servers ?? []).filter((s) => !failedIds.has(s.id));
+  const allCatalog = (payload?.servers ?? []).filter((s) => !HEVC_ONLY_PROVIDERS.has(s.id));
+  const probeableCatalog = allCatalog.filter((s) => !failedIds.has(s.id));
 
-  let candidateResults: readonly CandidateResult[] = [];
-  if (token && catalog.length > 0) {
-    const toFetch = catalog.filter((s) => s.id !== initialProvider);
-    candidateResults = await raceCandidates(
-      toFetch.map((s) => ({
-        id: s.id,
-        run: (signal) =>
-          fetchProviderCandidate(
-            base,
-            pageUrl,
-            kind,
-            tmdbId,
-            token,
-            s.id,
-            s.label ?? s.id,
-            season,
-            episode,
-            signal,
-            cookies,
-          ),
-      })),
-      initialCandidate !== null,
-    );
-  }
+  const hasLikelyInitial = initialStreams.length > 0 && !HEVC_ONLY_PROVIDERS.has(initialProvider);
+  const racePromise =
+    token && probeableCatalog.length > 0
+      ? raceCandidates(
+          probeableCatalog
+            .filter((s) => s.id !== initialProvider)
+            .map((s) => ({
+              id: s.id,
+              run: (signal) =>
+                fetchProviderCandidate(
+                  base,
+                  pageUrl,
+                  kind,
+                  tmdbId,
+                  token,
+                  s.id,
+                  s.label ?? s.id,
+                  season,
+                  episode,
+                  signal,
+                  cookies,
+                ),
+            })),
+          hasLikelyInitial,
+        )
+      : Promise.resolve({ candidates: [] as readonly CandidateResult[], emptyIds: new Set<string>() });
+
+  const [initialCandidate, raced] = await Promise.all([initialPromise, racePromise]);
+  const candidateResults = raced.candidates;
 
   if (initialCandidate || candidateResults.length > 0) {
     const resolvedProviderIds = new Set<string>([
       ...(initialCandidate ? [initialCandidate.providerId] : []),
       ...candidateResults.map((c) => c.providerId),
     ]);
-    const rankedOthers = [...candidateResults]
-      .sort((a, b) => b.score - a.score)
-      .flatMap((c) => c.servers);
-    const resolvedServers = [
-      ...(initialCandidate ? initialCandidate.servers : []),
-      ...rankedOthers,
-    ];
+    const allResolved = [
+      ...(initialCandidate ? [initialCandidate] : []),
+      ...candidateResults,
+    ].sort((a, b) => b.score - a.score);
+    const resolvedServers = allResolved.flatMap((c) => c.servers);
 
-    // Keep any remaining servers from the upstream catalog selectable on-demand
-    // so Vercel IP blocks or SSR race deadlines never hide the server switcher.
-    const lazyCatalogServers: ResolvedServer[] = catalog
+    // Keep all catalog servers visible in the switcher; if a user selects one that has
+    // no stream, WatchPlayer automatically falls back to the best resolved server.
+    const lazyCatalogServers: ResolvedServer[] = allCatalog
       .filter((s) => !resolvedProviderIds.has(s.id))
       .map((s) => ({
         id: s.id,
@@ -389,98 +430,70 @@ export async function resolveManifests(
   if (!fallback) return [];
 
   const fallbackId = initialProvider || "edge";
-  const lazyCatalogServers: ResolvedServer[] = catalog
+  const lazyCatalogServers: ResolvedServer[] = allCatalog
     .filter((s) => s.id !== fallbackId)
     .map((s) => ({
-      id: s.id,
-      providerId: s.id,
+      id: s.id, providerId: s.id,
       label: formatCatalogLabel(s.id, s.label, s.tag),
-      url: "",
-      resolvedAt: 0,
+      url: "", resolvedAt: 0,
     }));
 
-  const servers: ResolvedServer[] = [
-    { id: fallbackId, providerId: fallbackId, label: initialLabel, url: fallback, cookie: cookies, resolvedAt: Date.now() },
-    ...lazyCatalogServers,
+  const servers: ResolvedServer[] = [{ id: fallbackId, providerId: fallbackId, label: initialLabel, url: fallback, cookie: cookies, resolvedAt: Date.now() },
+  ...lazyCatalogServers,
   ];
   CACHE.set(key, { servers, at: Date.now() });
   return servers;
 }
 
-export async function resolveProviderManifests(
-  kind: "movie" | "tv",
-  tmdbId: string,
-  providerId: string,
-  season?: number,
-  episode?: number,
-): Promise<readonly ResolvedServer[]> {
+export async function resolveProviderManifests(kind: "movie" | "tv", tmdbId: string, providerId: string, season?: number, episode?: number): Promise<readonly ResolvedServer[]> {
   if (!providerId || HEVC_ONLY_PROVIDERS.has(providerId)) return [];
   const key = buildMediaKey(kind, tmdbId, season, episode);
   const base = getMediaBaseUrl();
 
-  const tryWithSession = async (session: PageSession, skipApiCache: boolean): Promise<CandidateResult | null> => {
+  const tryWithSession = async (session: PageSession, skipApiCache: boolean): Promise<ProviderFetchOutcome> => {
+    if (session.payload?.failed?.some((f) => f.id === providerId)) {
+      return { status: "empty", providerId };
+    }
     const meta = session.payload?.servers?.find((s) => s.id === providerId);
     const label = meta?.label ?? (session.payload?.provider?.id === providerId ? session.payload.provider.label : undefined) ?? providerId;
 
     if ((session.payload?.provider?.id ?? "edge") === providerId) {
       const streams = pickHlsStreams(session.payload?.streams);
       if (streams.length > 0) {
-        return buildCandidateFromStreams(providerId, label, streams, true, undefined, session.cookies);
+        const built = await buildCandidateFromStreams(providerId, label, streams, true, undefined, session.cookies);
+        return built ? { status: "ok", candidate: built } : { status: "empty", providerId };
       }
     }
 
     if (session.token) {
-      const res = await fetchProviderCandidate(
-        base,
-        session.pageUrl,
-        kind,
-        tmdbId,
-        session.token,
-        providerId,
-        label,
-        season,
-        episode,
-        undefined,
-        session.cookies,
-        skipApiCache,
+      return fetchProviderCandidate(
+        base, session.pageUrl, kind, tmdbId,
+        session.token, providerId, label,
+        season, episode, undefined, session.cookies, skipApiCache,
       );
-      if (res && res.servers.length > 0) return res;
     }
-    return null;
+    return { status: "transient" };
   };
 
-  // 1. Try cached page session first for fast switching
   const cachedSession = SESSION_CACHE.get(key);
   const hadFreshCached = Boolean(cachedSession && Date.now() - cachedSession.at < SESSION_TTL_MS);
   if (hadFreshCached && cachedSession) {
     const fromCached = await tryWithSession(cachedSession, false);
-    if (fromCached) return fromCached.servers;
+    if (fromCached.status === "ok") return fromCached.candidate.servers;
+    if (fromCached.status === "empty") return [];
   }
 
-  // 2. Mint a fresh page session (new token + cookies on same Lambda egress IP) and retry
+  // Token expired (404) or transient error: mint a fresh page session and retry /api/sources
   const freshSession = await loadPageSession(key, true);
   if (freshSession) {
     const fromFresh = await tryWithSession(freshSession, true);
-    if (fromFresh) return fromFresh.servers;
-  }
+    if (fromFresh.status === "ok") return fromFresh.candidate.servers;
+    if (fromFresh.status === "empty") return [];
 
-  // 3. Fallback: direct provider page navigation (?provider=<id>) when /api/sources is blocked on Vercel
-  for (const paramName of ["provider", "server"] as const) {
-    const directUrl = `${base}/${key}?${paramName}=${encodeURIComponent(providerId)}`;
-    const pageRes = await fetchUpstreamText(directUrl, `${base}/${key}`, 5_500, undefined, {
-      cookie: freshSession?.cookies,
-      skipCache: true,
-    });
-    if (!pageRes) continue;
-    const { payload } = parseVidlyRsc(pageRes.text);
-    const returnedProvider = payload?.provider?.id;
-    if (returnedProvider && returnedProvider !== providerId) continue;
-    const streams = pickHlsStreams(payload?.streams);
-    if (streams.length > 0) {
-      const label = payload?.provider?.label ?? providerId;
-      const built = await buildCandidateFromStreams(providerId, label, streams, true, undefined, pageRes.cookies ?? freshSession?.cookies);
-      if (built) return built.servers;
-    }
+    // Upstream 503 warmup backoff (matches vidly.pro client retry)
+    await new Promise((r) => setTimeout(r, 1_500));
+    const retried = await tryWithSession(freshSession, true);
+    if (retried.status === "ok") return retried.candidate.servers;
   }
 
   return [];
