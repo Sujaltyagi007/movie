@@ -94,7 +94,35 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
   }
 
-  // Stage 4: Resolve manifests (full pipeline)
+  // Stage 4: API sources via Jina (test)
+  if (token) {
+    const apiStart = Date.now();
+    const testProvider = "comet";
+    const qs = new URLSearchParams({ kind, provider: testProvider, t: token, tmdb: id });
+    const apiUrl = `${base}/api/sources?${qs.toString()}`;
+    let apiDetail: Record<string, unknown> = {};
+    try {
+      const apiRes = await fetchUpstreamText(apiUrl, getMediaReferer(), 15_000, req.signal, { isApi: true, skipCache: true });
+      if (apiRes) {
+        const bodyPreview = apiRes.text.slice(0, 200);
+        const decoded = decryptSealedPayload(apiRes.text);
+        const decodedStreams = decoded && typeof decoded === "object" ? (decoded as { streams?: unknown[] }).streams : null;
+        apiDetail = { ok: true, bodyLen: apiRes.text.length, bodyPreview, decryptOk: !!decoded, streams: Array.isArray(decodedStreams) ? decodedStreams.length : 0 };
+      } else {
+        apiDetail = { ok: false, reason: "null_response" };
+      }
+    } catch (err) {
+      apiDetail = { ok: false, reason: err instanceof Error ? err.message : "unknown" };
+    }
+    stages.push({
+      stage: "api_sources_jina",
+      ok: Boolean(apiDetail.decryptOk),
+      durationMs: Date.now() - apiStart,
+      detail: apiDetail,
+    });
+  }
+
+  // Stage 5: Resolve manifests (full pipeline)
   const resolveStart = Date.now();
   let resolveResult: { ok: boolean; totalServers: number; playableCount: number; servers: { id: string; providerId: string; label: string; hasUrl: boolean }[] } | { ok: false; error: string };
   try {
