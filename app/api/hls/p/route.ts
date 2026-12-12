@@ -79,21 +79,22 @@ async function sniffCodecsForMaster(masterText: string, masterUrl: string, refer
     const variantUrl = new URL(variantUri, base).toString();
     const probeSignal = AbortSignal.any([AbortSignal.timeout(8_000), signal]);
     const varRes = await undiciFetch(variantUrl, { dispatcher: sniffAgent, headers, redirect: "follow", signal: probeSignal });
-    if (!varRes.ok) return null;
+    if (!varRes.ok) { console.error("[CODEC] variant fetch", varRes.status, variantUrl); return null; }
     const varText = await varRes.text();
 
     const mapMatch = varText.match(/#EXT-X-MAP:URI="([^"]+)"/i);
-    if (!mapMatch) return null;
+    if (!mapMatch) { console.error("[CODEC] no EXT-X-MAP in variant"); return null; }
 
     const initUrl = new URL(mapMatch[1], varRes.url || variantUrl).toString();
     const initRes = await undiciFetch(initUrl, { dispatcher: sniffAgent, headers, redirect: "follow", signal: probeSignal });
-    if (!initRes.ok) return null;
+    if (!initRes.ok) { console.error("[CODEC] init fetch", initRes.status, initUrl); return null; }
     const buf = Buffer.from(await initRes.arrayBuffer());
 
     const codecs = sniffCodecsFromInit(buf);
+    if (!codecs) console.error("[CODEC] sniff returned null, buf size", buf.length);
     if (codecs) codecCache.set(masterUrl, { codecs, at: Date.now() });
     return codecs || null;
-  } catch { return null; }
+  } catch (err) { console.error("[CODEC] sniff error:", err instanceof Error ? err.message : err); return null; }
 }
 
 function injectCodecsOnStreamInf(manifestText: string, codecs: string): string {

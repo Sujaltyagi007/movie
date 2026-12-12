@@ -20,7 +20,7 @@ function logFailure(mode: FailureMode, context: string, durationMs: number, extr
   console.error(`[vidly-resolve] ${mode} ${context} (${durationMs}ms)`, extra ?? "");
 }
 
-const HEVC_ONLY_PROVIDERS = new Set(["prism"]);
+const HEVC_ONLY_PROVIDERS = new Set<string>();
 
 const QUALITY_BONUS: Readonly<Record<string, number>> = {
   comet: 28, citadel: 24, flux: 22,
@@ -417,8 +417,10 @@ export async function resolveManifests(
     });
   }
 
+  const playableCount = servers.filter((s) => s.url.length > 0).length;
   if (servers.length > 0) {
-    CACHE.set(key, { servers, at: Date.now() });
+    const cacheTtl = playableCount >= 2 ? TTL_MS : 10_000;
+    CACHE.set(key, { servers, at: Date.now() - (TTL_MS - cacheTtl) });
   }
   return servers;
 }

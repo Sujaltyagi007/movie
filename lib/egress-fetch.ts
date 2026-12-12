@@ -166,6 +166,15 @@ function buildChain(urlStr: string, options: UpstreamTextOptions): EgressVia[] {
     return ['direct'];
   }
 
+  // API/manifest calls work direct from Vercel (51ms) — Jina mangles JSON/sealed payloads.
+  if (options.isApi || options.isManifest) {
+    const candidates: EgressVia[] = ['direct'];
+    if (process.env.RELAY_URL?.trim()) candidates.push('relay');
+    if (getProxyUrls().length > 0) candidates.push('proxy');
+    if (isJinaEnabled()) candidates.push('jina');
+    return candidates;
+  }
+
   const candidates: EgressVia[] = [];
   if (isJinaEnabled()) candidates.push('jina');
   if (process.env.RELAY_URL?.trim()) candidates.push('relay');
@@ -184,7 +193,6 @@ function buildChain(urlStr: string, options: UpstreamTextOptions): EgressVia[] {
     }
   }
 
-  // Healthy routes first, then cooled-down routes if needed, always direct last.
   return [...healthy, ...cooling, 'direct'];
 }
 
