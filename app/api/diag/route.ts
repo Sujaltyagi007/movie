@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { probeEgress } from "@/lib/egress-fetch";
 import { resolveManifests } from "@/lib/vidly-resolve";
 import { decryptSealedPayload } from "@/lib/media/decrypt";
-import { getMediaBaseUrl, getMediaReferer, fetchUpstreamText } from "@/lib/hls-proxy";
+import { getMediaBaseUrl, getMediaReferer, fetchUpstreamText, signHlsToken, rewriteHlsManifest } from "@/lib/hls-proxy";
 
 export const maxDuration = 300;
 
@@ -157,6 +157,11 @@ export async function GET(req: NextRequest): Promise<Response> {
       const hasHevc = cdnRes?.text ? (cdnRes.text.includes("hev1.") || cdnRes.text.includes("hvc1.")) : false;
       const hasAvc = cdnRes?.text?.includes("avc1.") ?? false;
       const streamInfCount = (cdnRes?.text?.match(/#EXT-X-STREAM-INF/g) ?? []).length;
+      const referer = getMediaReferer();
+      const rewritten = cdnRes?.text ? rewriteHlsManifest(cdnRes.text, cdnRes.finalUrl, referer) : null;
+      const rewrittenPreview = rewritten?.slice(0, 500) ?? "null";
+      const rewrittenValid = rewritten?.includes("#EXTM3U") ?? false;
+      const proxyUrlCount = (rewritten?.match(/\/api\/hls\//g) ?? []).length;
       stages.push({
         stage: "cdn_manifest_fetch",
         ok: !!cdnRes && isValidM3u8,
@@ -171,7 +176,9 @@ export async function GET(req: NextRequest): Promise<Response> {
           hasHevc,
           hasAvc,
           hevcOnly: hasHevc && !hasAvc,
-          fullManifest: cdnRes?.text ?? "null",
+          rewrittenValid,
+          proxyUrlCount,
+          rewrittenPreview,
         },
       });
     } catch (err) {
