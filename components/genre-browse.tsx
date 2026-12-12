@@ -42,13 +42,7 @@ const GENRE_META: Record<number, GenreStyle> = {
 };
 
 function getGenreMeta(genre: Genre): GenreStyle {
-  return (
-    GENRE_META[genre.id] ?? {
-      icon: Film,
-      hue: (genre.id * 47) % 360,
-      hint: "Curated picks",
-    }
-  );
+  return (GENRE_META[genre.id] ?? { icon: Film, hue: (genre.id * 47) % 360, hint: "Curated picks" });
 }
 
 type GenreBrowseProps = {

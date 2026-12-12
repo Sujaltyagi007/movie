@@ -37,13 +37,9 @@ export function SlideToUnlock({ onUnlock }: { onUnlock: () => void }) {
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] font-medium tracking-wide text-white/55 transition-opacity" style={{ opacity: Math.max(0, 1 - offset / (MAX_DRAG * 0.6)) }}        >
           Slide to unlock
         </span>
-        <div role="slider" aria-label="Slide to unlock controls" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((offset / MAX_DRAG) * 100)} tabIndex={0}
-          className="absolute top-0.5 left-0.5 flex size-7 touch-none items-center justify-center rounded-full bg-white text-black shadow active:scale-95"
-          style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : "transform 200ms ease" }}
-          onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp} onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") onUnlock();
-          }}
+        <div role="slider" aria-label="Slide to unlock controls" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((offset / MAX_DRAG) * 100)} tabIndex={0} className="absolute top-0.5 left-0.5 flex size-7 touch-none items-center justify-center rounded-full bg-white text-black shadow active:scale-95"
+          style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : "transform 200ms ease" }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onUnlock() }}
         >
           <Lock className="size-3.5" />
         </div>

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { buildProxyUrl, getMediaReferer } from "@/lib/hls-proxy";
 import type { StreamSource } from "@/lib/streams";
 import { resolveProviderManifests } from "@/lib/vidly-resolve";
+import { buildProxyUrl, getMediaReferer } from "@/lib/hls-proxy";
 
 export const maxDuration = 300;
 

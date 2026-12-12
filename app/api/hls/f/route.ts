@@ -26,12 +26,9 @@ export async function GET(req: NextRequest) {
 
   const res = await fetchUpstreamTextViaNode(tok.u, {
     referer: tok.r ?? getMediaReferer(),
-    cookie: tok.c,
-    isApi: tok.a === 1,
-    isManifest: true,
-    family: 4,
-    timeoutMs: 10_000,
-    signal: req.signal,
+    cookie: tok.c, isApi: tok.a === 1,
+    isManifest: true, family: 4,
+    timeoutMs: 10_000, signal: req.signal,
   });
 
   if (!res) return new Response("upstream unavailable", { status: 502, headers: CORS });

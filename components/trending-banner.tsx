@@ -17,16 +17,11 @@ export async function TrendingBanner() {
     const thumb = imageUrl(m.backdropPath, "w780");
     const logo = extra.logo ? imageUrl(extra.logo.path, "w500") : null;
     return {
-      id: m.id,
-      mediaType: m.mediaType,
-      title: m.title,
-      overview: m.overview,
-      backdrop: backdrop ?? "",
-      thumb: thumb ?? backdrop ?? "",
+      id: m.id, mediaType: m.mediaType,
+      title: m.title, overview: m.overview,
+      backdrop: backdrop ?? "", thumb: thumb ?? backdrop ?? "",
       logo: logo && extra.logo ? { src: logo, width: extra.logo.width, height: extra.logo.height } : null,
-      year: releaseYear(m.date),
-      rating: m.rating,
-      runtime: extra.runtime,
+      year: releaseYear(m.date), rating: m.rating, runtime: extra.runtime,
       genres: extra.genres.length ? extra.genres : m.genreIds.map((id) => genreNames[id]).filter(Boolean),
       trailerKey: extra.trailerKey,
     };

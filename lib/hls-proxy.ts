@@ -1,10 +1,9 @@
 import { execFile } from "node:child_process";
+import { rewriteHlsMediaUri } from "./hls-manifest";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookieHeaderFrom, fetchUpstreamTextViaNode } from "@/lib/egress-fetch";
-import { rewriteHlsMediaUri } from "./hls-manifest";
 
-export const PROXY_CHROME_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+export const PROXY_CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 export const PROXY_CLIENT_HINTS: Readonly<Record<string, string>> = {
   "Sec-Ch-Ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
@@ -38,15 +37,9 @@ export type HlsTokenPayload = {
   readonly a?: 1;
 };
 
-export function signHlsToken(
-  url: string,
-  kind: HlsTokenKind,
-  referer?: string,
-  extra?: { readonly cookie?: string; readonly isApi?: boolean },
-): string {
+export function signHlsToken(url: string, kind: HlsTokenKind, referer?: string, extra?: { readonly cookie?: string; readonly isApi?: boolean }): string {
   const payload: HlsTokenPayload = {
-    u: url,
-    k: kind,
+    u: url, k: kind,
     ...(referer ? { r: referer } : {}),
     ...(extra?.cookie ? { c: extra.cookie } : {}),
     ...(extra?.isApi ? { a: 1 as const } : {}),
@@ -67,12 +60,7 @@ export function verifyHlsToken(token: string): HlsTokenPayload {
   return JSON.parse(Buffer.from(body, "base64url").toString()) as HlsTokenPayload;
 }
 
-export function buildProxyUrl(
-  url: string,
-  kind: "m" | "s",
-  referer?: string,
-  extra?: { readonly cookie?: string; readonly isApi?: boolean },
-): string {
+export function buildProxyUrl(url: string, kind: "m" | "s", referer?: string, extra?: { readonly cookie?: string; readonly isApi?: boolean }): string {
   const tok = signHlsToken(url, kind, referer, extra);
   return kind === "m" ? `/api/hls/p?t=${tok}` : `/api/hls/s?t=${tok}`;
 }
@@ -126,12 +114,7 @@ function filterHevcVariants(lines: string[]): string[] {
   return lines.filter((_, i) => !dropLines.has(i));
 }
 
-export function rewriteHlsManifest(
-  manifestText: string,
-  upstreamUrl: string,
-  referer?: string,
-  cookie?: string,
-): string {
+export function rewriteHlsManifest(manifestText: string, upstreamUrl: string, referer?: string, cookie?: string): string {
   const base = new URL(upstreamUrl);
   const mediaHost = getMediaHost(upstreamUrl);
   const toProxy = (raw: string, kind: "m" | "s"): string => {
@@ -150,24 +133,17 @@ export function rewriteHlsManifest(
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i].trim();
     if (!l) { out.push(l); continue; }
-
-    // Ad removal: strip CUE-OUT/CUE-IN pairs and segments between them
     if (l.startsWith("#EXT-X-CUE-OUT")) { inCueOut = true; continue; }
     if (l.startsWith("#EXT-X-CUE-IN")) { inCueOut = false; skipDiscontinuityAfterCueIn = true; continue; }
     if (inCueOut) continue;
     if (skipDiscontinuityAfterCueIn && l === "#EXT-X-DISCONTINUITY") { skipDiscontinuityAfterCueIn = false; continue; }
     skipDiscontinuityAfterCueIn = false;
-
-    // Drop SCTE-35 comment blocks
     if (l.startsWith("#EXT-X-DATERANGE") && /SCTE35/i.test(l)) continue;
     if (l.startsWith("#EXT-OATCLS") || l.startsWith("#EXT-X-SCTE35")) continue;
-
-    // Master playlist: skip ad renditions
     if (l.startsWith("#EXT-X-MEDIA") && /GROUP-ID="[^"]*ad[^"]*"/i.test(l)) continue;
-
     if (l.startsWith("#EXT-X-STREAM-INF")) {
       expectPlaylistUri = true;
-      out.push(l);
+      out.push(/CODECS=/i.test(l) ? l : l + ',CODECS="avc1.640028,mp4a.40.2"');
       continue;
     }
     if (isKeyOrInitSegment(l)) {
@@ -183,8 +159,6 @@ export function rewriteHlsManifest(
       continue;
     }
     if (l.startsWith("#")) { out.push(l); continue; }
-
-    // URI line: check for cross-origin ad segments
     const isPlaylist = expectPlaylistUri || /\.m3u8(?:$|[?#])/i.test(l);
     expectPlaylistUri = false;
     if (!isPlaylist && mediaHost && segmentHostDiffers(l, base, mediaHost)) continue;
@@ -208,10 +182,7 @@ export type UpstreamTextResult = {
 };
 
 function extractCookies(headers: Headers): string | undefined {
-  const rawList =
-    typeof headers.getSetCookie === "function"
-      ? headers.getSetCookie()
-      : (headers.get("set-cookie")?.split(/,(?=\s*[!#$%&'*+\-.^_`|~0-9A-Za-z]+=)/) ?? []);
+  const rawList = typeof headers.getSetCookie === "function" ? headers.getSetCookie() : (headers.get("set-cookie")?.split(/,(?=\s*[!#$%&'*+\-.^_`|~0-9A-Za-z]+=)/) ?? []);
   if (rawList.length === 0) return undefined;
   const jar = new Map<string, string>();
   for (const raw of rawList) {
@@ -224,13 +195,7 @@ function extractCookies(headers: Headers): string | undefined {
   return jar.size > 0 ? [...jar.values()].join("; ") : undefined;
 }
 
-function fetchViaCurl(
-  url: string,
-  referer: string,
-  timeoutSec: number,
-  signal?: AbortSignal,
-  options?: UpstreamFetchOptions,
-): Promise<string | null> {
+function fetchViaCurl(url: string, referer: string, timeoutSec: number, signal?: AbortSignal, options?: UpstreamFetchOptions): Promise<string | null> {
   if (process.env.VERCEL || signal?.aborted) return Promise.resolve(null);
   return new Promise((resolve) => {
     const bin = process.platform === "win32" ? "curl.exe" : "curl";
@@ -247,20 +212,12 @@ function fetchViaCurl(
       "-H",
       options?.isApi ? "Accept: */*" : "Accept: text/html,application/xhtml+xml,*/*;q=0.8",
     ];
-    if (options?.isApi) {
-      args.push("-H", "Sec-Fetch-Site: same-origin", "-H", "Sec-Fetch-Mode: cors", "-H", "Sec-Fetch-Dest: empty");
-    }
-    if (options?.cookie) {
-      args.push("-H", `Cookie: ${options.cookie}`);
-    }
+    if (options?.isApi) { args.push("-H", "Sec-Fetch-Site: same-origin", "-H", "Sec-Fetch-Mode: cors", "-H", "Sec-Fetch-Dest: empty") }
+    if (options?.cookie) { args.push("-H", `Cookie: ${options.cookie}`) }
     args.push(url);
-    const child = execFile(
-      bin,
-      args,
+    const child = execFile(bin, args,
       { maxBuffer: 8 * 1024 * 1024, signal },
-      (err, stdout) => {
-        resolve(err || !stdout ? null : stdout);
-      },
+      (err, stdout) => { resolve(err || !stdout ? null : stdout) },
     );
     child.on("error", () => resolve(null));
   });
@@ -269,15 +226,8 @@ function fetchViaCurl(
 const TEXT_CACHE_TTL_MS = 20_000;
 const TEXT_CACHE = new Map<string, UpstreamTextResult & { readonly at: number }>();
 
-export async function fetchUpstreamText(
-  url: string,
-  referer: string,
-  timeoutMs = 8_000,
-  externalSignal?: AbortSignal,
-  options?: UpstreamFetchOptions,
-): Promise<UpstreamTextResult | null> {
+export async function fetchUpstreamText(url: string, referer: string, timeoutMs = 8_000, externalSignal?: AbortSignal, options?: UpstreamFetchOptions): Promise<UpstreamTextResult | null> {
   if (externalSignal?.aborted) return null;
-
   const cacheKey = options?.cookie ? `${url}::${options.cookie}` : url;
   if (!options?.skipCache) {
     const cached = TEXT_CACHE.get(cacheKey);
@@ -288,13 +238,9 @@ export async function fetchUpstreamText(
 
   const tryDirectNode = async (): Promise<UpstreamTextResult | null> => {
     const r = await fetchUpstreamTextViaNode(url, {
-      referer,
-      cookie: options?.cookie,
-      isApi: options?.isApi,
-      isManifest: options?.isManifest,
-      family: 4,
-      timeoutMs,
-      signal: combinedSignal,
+      referer, cookie: options?.cookie,
+      isApi: options?.isApi, isManifest: options?.isManifest,
+      family: 4, timeoutMs, signal: combinedSignal,
     });
     if (!r?.ok || r.text === undefined) return null;
     const cookies = r.cookies?.length ? cookieHeaderFrom(r.cookies) : undefined;
@@ -362,7 +308,6 @@ export async function fetchUpstreamText(
     if (externalSignal?.aborted) return null;
   }
 
-  // Fallback to egress-fetch chain (jina/relay/proxy/direct) before curl
   try {
     const viaEgress = await tryDirectNode();
     if (viaEgress) return viaEgress;

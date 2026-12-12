@@ -18,7 +18,7 @@ function ProviderBadges({ providers }: { providers: NonNullable<Media["providers
           <Image key={p.id} src={logo} alt="" width={24} height={24} className="size-6 rounded-md ring-1 ring-white/30" />
         ) : (
           <span key={p.id} className="grid size-6 place-items-center rounded-md bg-white/90 text-[10px] font-semibold text-night">{p.name[0]}</span>
-        );
+        )
       })}
       {extra > 0 && <span className="ml-0.5 text-[11px] font-medium text-white/90">+{extra}</span>}
     </div>

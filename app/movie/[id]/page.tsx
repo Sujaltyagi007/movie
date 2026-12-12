@@ -32,20 +32,11 @@ export default function MoviePage({ params }: PageProps<"/movie/[id]">) {
 async function MovieDetail({ params }: Pick<PageProps<"/movie/[id]">, "params">) {
   const movie = await getMovie((await params).id);
   if (!movie) notFound();
-
   const runtime = formatRuntime(movie.runtime);
-
   const facts = [
-    <Fact key="year" icon={<CalendarClock className="size-4" strokeWidth={1.75} />}>
-      {releaseYear(movie.date)}
-    </Fact>,
-    runtime && (
-      <Fact key="runtime" icon={<Clock className="size-4" strokeWidth={1.75} />}>
-        {runtime}
-      </Fact>
-    ),
+    <Fact key="year" icon={<CalendarClock className="size-4" strokeWidth={1.75} />}> {releaseYear(movie.date)} </Fact>,
+    runtime && (<Fact key="runtime" icon={<Clock className="size-4" strokeWidth={1.75} />}> {runtime} </Fact>),
   ];
-
   return (
     <Fragment>
       <DetailHero details={movie} facts={facts} />

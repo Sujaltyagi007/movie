@@ -114,15 +114,10 @@ export function BackgroundLines() {
           p.x += p.vx + Math.sin(p.y * 0.015) * 0.22;
           p.y += p.vy + boost * 1.5;
           p.rot += p.vRot;
-
-          if (p.y > height + 24 || p.x < -30 || p.x > width + 30) {
-            particles[i] = makeParticle(width, height, false);
-          }
-
+          if (p.y > height + 24 || p.x < -30 || p.x > width + 30) { particles[i] = makeParticle(width, height, false) }
           const rgb = palette[p.colorIdx];
           const alpha = Math.min(0.5, p.alpha + boost * 0.6);
           const s = p.size * (1 + boost * 0.65);
-
           ctx.save();
           ctx.translate(p.x, p.y);
           ctx.rotate(p.rot);
@@ -156,9 +151,7 @@ export function BackgroundLines() {
       }
       raf = requestAnimationFrame(draw);
     };
-
     raf = requestAnimationFrame(draw);
-
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);

@@ -10,8 +10,7 @@ export default function MySpacePage() {
 
   useEffect(() => {
     const load = () => setItems(getWatchlist());
-    load();
-    setReady(true);
+    load(); setReady(true);
     return subscribeWatchlist(load);
   }, []);
 

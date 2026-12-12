@@ -1,13 +1,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
-import { Fragment, Suspense } from "react";
-import { notFound } from "next/navigation";
-import { imageUrl } from "@/lib/catalog";
 import { getPerson } from "@/lib/tmdb";
+import { imageUrl } from "@/lib/catalog";
+import { notFound } from "next/navigation";
+import { Fragment, Suspense } from "react";
 import { MediaRow } from "@/components/media-row";
-import { BackButton } from "@/components/back-button";
 import { DetailSkeleton } from "@/components/detail";
+import { BackButton } from "@/components/back-button";
 import { CalendarHeart, ExternalLink, MapPin, UserRound } from "lucide-react";
 
 export async function generateMetadata({ params }: PageProps<"/person/[id]">): Promise<Metadata> {
@@ -77,10 +77,7 @@ async function PersonDetail({ params }: Pick<PageProps<"/person/[id]">, "params"
               )}
             </div>
           )}
-
-          {person.biography && (
-            <p className="mt-5 max-w-2xl text-[15px] leading-relaxed text-ink/80 sm:text-base">{person.biography}</p>
-          )}
+          {person.biography && (<p className="mt-5 max-w-2xl text-[15px] leading-relaxed text-ink/80 sm:text-base">{person.biography}</p>)}
         </div>
       </section>
 

@@ -71,7 +71,6 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
         qs.set("episode", String(episode ?? 1));
       }
 
-      // 1) Try browser-side fetch to upstream, then POST sealed body for decrypt
       if (resolveToken && resolveBase) {
         try {
           const srcQs = new URLSearchParams({ kind: mediaKind, provider: providerId, t: resolveToken, tmdb: tmdbId });
@@ -92,10 +91,8 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
               }
             }
           }
-        } catch { /* CORS or network error — fall through to server */ }
+        } catch { }
       }
-
-      // 2) Server-side fallback via /api/resolve (Jina text-format)
       const res = await fetch(`/api/resolve?${qs.toString()}`, { cache: "no-store", signal });
       if (!res.ok) return [];
       const data = (await res.json()) as { readonly servers?: readonly StreamSource[] };
@@ -108,7 +105,6 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
 
   const racePlayedRef = useRef(false);
 
-  // Only auto-resolve when SSR returned zero playable servers
   useEffect(() => {
     if (!mediaKind || !tmdbId) return;
     const hasPlayable = initialServers.some((s) => Boolean(s.manifestUrl));
@@ -297,8 +293,6 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
     },
     onFatal: (reason, _statusCode, codecFailure, refetchSource) => {
       const current = activeServer;
-
-      // On 403/410: refetch /api/source once with cache bypass
       if (refetchSource && current && !liveRefreshedIdsRef.current.has(`refetch:${current.id}`) && mediaKind && tmdbId) {
         liveRefreshedIdsRef.current.add(`refetch:${current.id}`);
         void activateServer(current, manualSwitchRef.current, true);
@@ -397,38 +391,23 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
   const showControls = !controls.locked && (controls.controlsVisible || !controls.playing || controls.openMenu !== null || controls.fatalError);
 
   return (
-    <div ref={containerRef} id="player" onMouseMove={controls.scheduleHide} onMouseLeave={() => {
-      if (controls.playing && controls.openMenu === null) controls.hideControls();
-    }} className={`group relative aspect-video w-full overflow-hidden bg-black text-white shadow-card select-none ${controls.fullscreen ? "rounded-none" : "rounded-2xl sm:rounded-[28px]"}`}    >
-      <VideoSurface videoRef={videoRef} title={title}
-        activeServerLabel={serverList.length > 1 ? activeServer?.label : undefined}
-        controlsVisible={showControls} onClick={controls.handleVideoTap}
-        videoHandlers={controls.videoHandlers}
-        playing={controls.playing} buffering={controls.buffering}
-        fatalError={controls.fatalError} errorReason={errorReason}
+    <div ref={containerRef} id="player" onMouseMove={controls.scheduleHide} onMouseLeave={() => { if (controls.playing && controls.openMenu === null) controls.hideControls(); }} className={`group relative aspect-video w-full overflow-hidden bg-black text-white shadow-card select-none ${controls.fullscreen ? "rounded-none" : "rounded-2xl sm:rounded-[28px]"}`} >
+      <VideoSurface videoRef={videoRef} title={title} activeServerLabel={serverList.length > 1 ? activeServer?.label : undefined}
+        controlsVisible={showControls} onClick={controls.handleVideoTap} videoHandlers={controls.videoHandlers}
+        playing={controls.playing} buffering={controls.buffering} fatalError={controls.fatalError} errorReason={errorReason}
         seekFeedback={controls.seekFeedback} showShortcuts={controls.showShortcuts}
-        onToggleShortcuts={() => controls.setShowShortcuts((s) => !s)}
-        onRetry={() => {
+        onToggleShortcuts={() => controls.setShowShortcuts((s) => !s)} onRetry={() => {
           if (activeServer) { void activateServer(activeServer, manualSwitchRef.current, true); }
           else { controls.retry(); }
-        }}
-        onTogglePlay={controls.togglePlay}
-        onSkip={controls.skip}
-        nextEpisode={nextEpisode}
-        prevEpisode={prevEpisode}
-        upNextSeconds={upNextSeconds}
-        onCancelUpNext={() => {
-          controls.setEnded(false);
-          setCountdown(5);
-        }}
+        }} onTogglePlay={controls.togglePlay} onSkip={controls.skip}
+        nextEpisode={nextEpisode} prevEpisode={prevEpisode}
+        upNextSeconds={upNextSeconds} onCancelUpNext={() => { controls.setEnded(false); setCountdown(5) }}
         skipInterval={controls.skipInterval} aspectMode={controls.aspectMode}
         locked={controls.locked} onToggleLock={controls.toggleLock}
         brightness={gestures.brightness} zoomScale={gestures.zoomScale}
         gestureFeedback={gestures.gestureFeedback} gestureHandlers={gestures.gestureHandlers}
       />
-      {controls.openMenu !== null && !controls.locked && (
-        <div className="fixed inset-0 z-20 bg-black/60 backdrop-blur-[2px] sm:bg-transparent sm:backdrop-blur-none" onPointerDown={() => { controls.setOpenMenu(null); controls.scheduleHide(); }} aria-hidden="true" />
-      )}
+      {controls.openMenu !== null && !controls.locked && (<div className="fixed inset-0 z-20 bg-black/60 backdrop-blur-[2px] sm:bg-transparent sm:backdrop-blur-none" onPointerDown={() => { controls.setOpenMenu(null); controls.scheduleHide(); }} aria-hidden="true" />)}
       <ControlBar visible={showControls} playing={controls.playing}
         currentTime={controls.currentTime} duration={controls.duration}
         bufferedEnd={controls.bufferedEnd} muted={controls.muted}

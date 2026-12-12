@@ -184,9 +184,7 @@ export function pickTrailers(videos: Video[], originalLanguage = ""): Trailer[] 
     const existing = byLanguage.get(lang);
     if (!existing || (v.official && !existing.official)) byLanguage.set(lang, v);
   }
-  return [...byLanguage.values()]
-    .sort((a, b) => Number(b.iso_639_1 === originalLanguage) - Number(a.iso_639_1 === originalLanguage))
-    .map((v) => ({ key: v.key, language: v.iso_639_1 || "en", name: v.name || "Trailer" }));
+  return [...byLanguage.values()].sort((a, b) => Number(b.iso_639_1 === originalLanguage) - Number(a.iso_639_1 === originalLanguage)).map((v) => ({ key: v.key, language: v.iso_639_1 || "en", name: v.name || "Trailer" }));
 }
 
 export type CastMember = { id: number; name: string; character: string; profile_path: string | null };
@@ -433,17 +431,13 @@ export async function getPerson(id: number): Promise<PersonDetails | null> {
   try {
     const p = await tmdb<RawPerson>(`/person/${id}`, { append_to_response: "external_ids,combined_credits" });
     const seen = new Set<string>();
-    const knownFor = (p.combined_credits?.cast ?? [])
-      .filter((c) => {
-        if (!c.poster_path) return false;
-        const key = `${c.media_type ?? "movie"}-${c.id}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
-      .slice(0, 12)
-      .map((c) => toMedia(c, c.media_type === "tv" ? "tv" : "movie"));
+    const knownFor = (p.combined_credits?.cast ?? []).filter((c) => {
+      if (!c.poster_path) return false;
+      const key = `${c.media_type ?? "movie"}-${c.id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0)).slice(0, 12).map((c) => toMedia(c, c.media_type === "tv" ? "tv" : "movie"));
 
     return {
       id: p.id,

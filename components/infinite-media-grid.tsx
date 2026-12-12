@@ -89,9 +89,7 @@ export function InfiniteMediaGrid({ feedQuery, initialItems, initialPage, totalP
             <Loader size="md" label="Looking further for matches" showLabel />
           </div>
         </div>
-      ) : (
-        <MediaGrid title={title} items={items} showType={showType} emptyHint={emptyHint} />
-      )}
+      ) : (<MediaGrid title={title} items={items} showType={showType} emptyHint={emptyHint} />)}
 
       <div ref={sentinelRef} aria-hidden className="h-px" />
 

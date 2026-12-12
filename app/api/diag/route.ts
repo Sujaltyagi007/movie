@@ -39,17 +39,12 @@ export async function GET(req: NextRequest): Promise<Response> {
   const pageStart = Date.now();
   let pageResult: { text: string; finalUrl: string; cookies?: string } | null = null;
   let pageFailure: string | undefined;
-  try {
-    pageResult = await fetchUpstreamText(pageUrl, getMediaReferer(), budgetMs, req.signal);
-  } catch (err) {
-    pageFailure = err instanceof Error && err.name === "AbortError" ? "TIMEOUT" : "UPSTREAM_ERROR";
-  }
+  try { pageResult = await fetchUpstreamText(pageUrl, getMediaReferer(), budgetMs, req.signal) }
+  catch (err) { pageFailure = err instanceof Error && err.name === "AbortError" ? "TIMEOUT" : "UPSTREAM_ERROR" }
   if (!pageResult) pageFailure ??= "UPSTREAM_ERROR";
   stages.push({
-    stage: "page_fetch",
-    ok: !!pageResult,
-    durationMs: Date.now() - pageStart,
-    failureMode: pageFailure,
+    stage: "page_fetch", ok: !!pageResult,
+    durationMs: Date.now() - pageStart, failureMode: pageFailure,
     detail: pageResult ? { bytes: pageResult.text.length, hasCookies: !!pageResult.cookies } : undefined,
   });
 
@@ -128,10 +123,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       totalServers: servers.length,
       playableCount: servers.filter((s) => s.url.length > 0).length,
       servers: servers.map((s) => ({
-        id: s.id,
-        providerId: s.providerId,
-        label: s.label,
-        hasUrl: s.url.length > 0,
+        id: s.id, providerId: s.providerId,
+        label: s.label, hasUrl: s.url.length > 0,
       })),
     };
   } catch (err) {
@@ -163,28 +156,19 @@ export async function GET(req: NextRequest): Promise<Response> {
       const rewrittenValid = rewritten?.includes("#EXTM3U") ?? false;
       const proxyUrlCount = (rewritten?.match(/\/api\/hls\//g) ?? []).length;
       stages.push({
-        stage: "cdn_manifest_fetch",
-        ok: !!cdnRes && isValidM3u8,
-        durationMs: Date.now() - cdnStart,
-        detail: {
+        stage: "cdn_manifest_fetch", ok: !!cdnRes && isValidM3u8,
+        durationMs: Date.now() - cdnStart, detail: {
           url: firstManifestUrl.slice(0, 80) + "...",
           host: new URL(firstManifestUrl).hostname,
-          fetched: !!cdnRes,
-          bodyLen: cdnRes?.text?.length ?? 0,
-          isValidM3u8,
-          streamInfCount,
-          hasHevc,
-          hasAvc,
-          hevcOnly: hasHevc && !hasAvc,
-          rewrittenValid,
-          proxyUrlCount,
-          rewrittenPreview,
+          fetched: !!cdnRes, bodyLen: cdnRes?.text?.length ?? 0,
+          isValidM3u8, streamInfCount, hasHevc,
+          hasAvc, hevcOnly: hasHevc && !hasAvc,
+          rewrittenValid, proxyUrlCount, rewrittenPreview,
         },
       });
     } catch (err) {
       stages.push({
-        stage: "cdn_manifest_fetch",
-        ok: false,
+        stage: "cdn_manifest_fetch", ok: false,
         durationMs: Date.now() - cdnStart,
         detail: { error: err instanceof Error ? err.message : "unknown" },
       });
@@ -195,7 +179,6 @@ export async function GET(req: NextRequest): Promise<Response> {
     target: { kind, id },
     totalMs: Date.now() - overallStart,
     vercel: Boolean(process.env.VERCEL),
-    budgetMs,
-    stages,
+    budgetMs, stages,
   }, { status: 200, headers: { "Cache-Control": "no-store" } });
 }

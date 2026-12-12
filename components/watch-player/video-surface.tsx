@@ -25,13 +25,7 @@ const ASPECT_CLASS: Record<AspectMode, string> = {
   zoom: "object-cover",
 };
 
-export function VideoSurface({
-  videoRef, title, activeServerLabel, controlsVisible,
-  onClick, videoHandlers, playing, buffering, fatalError, errorReason,
-  seekFeedback, showShortcuts, onToggleShortcuts, onRetry, onTogglePlay, onSkip,
-  nextEpisode, prevEpisode, upNextSeconds, onCancelUpNext,
-  skipInterval, aspectMode, locked, onToggleLock, brightness, zoomScale, gestureFeedback, gestureHandlers,
-}: {
+export function VideoSurface({ videoRef, title, activeServerLabel, controlsVisible, onClick, videoHandlers, playing, buffering, fatalError, errorReason, seekFeedback, showShortcuts, onToggleShortcuts, onRetry, onTogglePlay, onSkip, nextEpisode, prevEpisode, upNextSeconds, onCancelUpNext, skipInterval, aspectMode, locked, onToggleLock, brightness, zoomScale, gestureFeedback, gestureHandlers }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   title?: string;
   activeServerLabel?: string;

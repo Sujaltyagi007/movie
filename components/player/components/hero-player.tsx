@@ -1,8 +1,8 @@
 "use client";
 import { flushSync } from "react-dom";
 import { AlertCircle, Maximize, Minimize, Smartphone, X } from "lucide-react";
-import { VideoLanguageSelect, type VideoVersion } from "@/components/player/components/video-language-select";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { VideoLanguageSelect, type VideoVersion } from "@/components/player/components/video-language-select";
 
 export type PlayRequest = {
   label: string;

@@ -4,10 +4,7 @@ import { getMediaReferer, PROXY_CHROME_UA, PROXY_CLIENT_HINTS, verifyHlsToken } 
 
 export const maxDuration = 300;
 
-const ALLOWED_HOSTS = new Set(
-  (process.env.HLS_HOST_ALLOWLIST ?? "")
-    .split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
-);
+const ALLOWED_HOSTS = new Set((process.env.HLS_HOST_ALLOWLIST ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean));
 
 function isHostAllowed(url: string): boolean {
   if (ALLOWED_HOSTS.size === 0) return true;
@@ -32,15 +29,9 @@ async function handleGet(req: NextRequest): Promise<Response> {
   if (!t) return new Response("missing token", { status: 400 });
 
   let tok: { u: string; k: string; r?: string; c?: string };
-  try {
-    tok = verifyHlsToken(t);
-  } catch {
-    return new Response("bad token", { status: 401 });
-  }
-
-  if (!isHostAllowed(tok.u)) {
-    return new Response("host not allowed", { status: 403 });
-  }
+  try { tok = verifyHlsToken(t) }
+  catch { return new Response("bad token", { status: 401 }) }
+  if (!isHostAllowed(tok.u)) { return new Response("host not allowed", { status: 403 }) }
 
   const referer = tok.r || getMediaReferer();
   const siteOrigin = new URL(referer).origin;
@@ -64,17 +55,14 @@ async function handleGet(req: NextRequest): Promise<Response> {
     try {
       up = await undiciFetch(tok.u, {
         dispatcher: segmentAgent,
-        headers,
-        redirect: "follow",
+        headers, redirect: "follow",
         signal: req.signal,
       });
       if (up.status === 403) break;
       if (up.ok || up.status === 206) break;
       if (up.status !== 502 && up.status !== 503 && up.status !== 429) break;
     } catch {
-      if (attempt === 1 || req.signal.aborted) {
-        return new Response("upstream timeout", { status: 502 });
-      }
+      if (attempt === 1 || req.signal.aborted) { return new Response("upstream timeout", { status: 502 }) }
     }
   }
   if (!up || (!up.ok && up.status !== 206)) {

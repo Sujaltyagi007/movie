@@ -59,12 +59,8 @@ export function MoviePlayerHeader({ title, sourceDescription, onClose, menus, vi
 }
 
 export function MoviePlayerControls({ currentTime, duration, maxDuration, progressPct, bufferedPct, visible, playing, muted, volume, playbackRate, fullscreen, pipSupported, onSeek, onTogglePlay, onSkipBack, onSkipForward, onToggleMute, onVolumeChange, onPlaybackRateChange, onTogglePictureInPicture, onToggleFullscreen }: {
-  currentTime: number; duration: number; maxDuration: number; progressPct: number;
-  bufferedPct: number; visible: boolean; playing: boolean; muted: boolean;
-  volume: number; playbackRate: number; fullscreen: boolean; pipSupported: boolean;
-  onSeek: (time: number) => void; onTogglePlay: () => void; onSkipBack: () => void;
-  onSkipForward: () => void; onToggleMute: () => void; onVolumeChange: (volume: number) => void;
-  onPlaybackRateChange: (rate: number) => void; onTogglePictureInPicture: () => void; onToggleFullscreen: () => void;
+  currentTime: number; duration: number; maxDuration: number; progressPct: number; bufferedPct: number; visible: boolean; playing: boolean; muted: boolean; volume: number; playbackRate: number; fullscreen: boolean; pipSupported: boolean; onSeek: (time: number) => void; onTogglePlay: () => void; onSkipBack: () => void;
+  onSkipForward: () => void; onToggleMute: () => void; onVolumeChange: (volume: number) => void; onPlaybackRateChange: (rate: number) => void; onTogglePictureInPicture: () => void; onToggleFullscreen: () => void;
 }) {
   return (
     <div className={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/90 via-black/55 to-transparent px-3 pb-2.5 pt-8 transition-opacity duration-300 sm:px-5 sm:pb-3.5 ${visible ? "opacity-100" : "opacity-0 [&_*]:pointer-events-none"}`}>
@@ -76,7 +72,6 @@ export function MoviePlayerControls({ currentTime, duration, maxDuration, progre
         <div className="pointer-events-none absolute size-3 -translate-x-1/2 rounded-full bg-white opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" style={{ left: `${progressPct}%` }} />
         <input type="range" min={0} max={maxDuration} step={1} value={Math.min(currentTime, maxDuration)} onChange={(event) => onSeek(Number(event.target.value))} aria-label="Seek" className="pointer-events-auto absolute inset-0 h-full w-full cursor-pointer opacity-0" />
       </div>
-
       <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-0.5 sm:gap-2">
           <button type="button" onClick={onTogglePlay} aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (Space)" : "Play (Space)"} className="grid size-9 place-items-center rounded-full text-white transition hover:bg-white/15">
@@ -105,7 +100,6 @@ export function MoviePlayerControls({ currentTime, duration, maxDuration, progre
             <span className="text-white/50"> / {formatPlayerTime(duration)}</span>
           </span>
         </div>
-
         <div className="flex items-center gap-1 sm:gap-1.5">
           <PlayerMenu label="Playback speed" summary={`${playbackRate}x`} value={String(playbackRate)} options={PLAYBACK_RATES.map((rate) => ({ value: String(rate), label: `${rate}x` }))} onChange={(value) => onPlaybackRateChange(Number(value))} />
           {pipSupported && (
@@ -129,5 +123,5 @@ export function formatPlayerTime(seconds: number): string {
   const minutes = Math.floor((total % 3600) / 60);
   const remainder = total % 60;
   const pad = (value: number) => String(value).padStart(2, "0");
-  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(remainder)}` : `${minutes}:${pad(remainder)}`;
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(remainder)}` : `${minutes}:${pad(remainder)}`
 }

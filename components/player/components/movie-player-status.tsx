@@ -1,5 +1,5 @@
-import { AlertCircle, Play } from "lucide-react";
 import { Loader } from "@/components/loader";
+import { AlertCircle, Play } from "lucide-react";
 
 export function MoviePlayerStatus({ failed, buffering, playing, hasStarted, title, onPlay, onRetry }: { failed: boolean; buffering: boolean; playing: boolean; hasStarted: boolean; title: string; onPlay: () => void; onRetry: () => void; }) {
   if (failed) {

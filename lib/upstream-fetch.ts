@@ -1,10 +1,9 @@
-import { Agent, request as httpsRequest } from "node:https";
-import type { IncomingMessage } from "node:http";
 import type { Readable } from "node:stream";
+import type { IncomingMessage } from "node:http";
+import { Agent, request as httpsRequest } from "node:https";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
-export const PROXY_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+export const PROXY_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const CLIENT_HINTS: Readonly<Record<string, string>> = {
   "sec-ch-ua": '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
@@ -103,16 +102,14 @@ function once(url: string, o: UpstreamTextOptions): Promise<IncomingMessage | nu
     }
     if (target.protocol !== "https:") return resolve(null);
 
-    const req = httpsRequest(
-      {
-        hostname: target.hostname,
-        port: target.port || 443,
-        path: `${target.pathname}${target.search}`,
-        method: "GET",
-        agent: AGENTS[o.family ?? 4],
-        headers: buildHeaders(o),
-      },
-      (res) => resolve(res),
+    const req = httpsRequest({
+      hostname: target.hostname,
+      port: target.port || 443,
+      path: `${target.pathname}${target.search}`,
+      method: "GET",
+      agent: AGENTS[o.family ?? 4],
+      headers: buildHeaders(o),
+    }, (res) => resolve(res)
     );
 
     req.setTimeout(o.timeoutMs ?? 10_000, () => req.destroy(new Error("timeout")));

@@ -33,11 +33,9 @@ export default function Home() {
           <TrendingBanner />
         </Suspense>
       </section>
-
       <Suspense fallback={<QuickLinksRow />}>
         <QuickLinksGrid />
       </Suspense>
-
       <Suspense fallback={<MediaRowSkeleton />}>
         <TrendingRow />
       </Suspense>
@@ -115,10 +113,7 @@ function QuickLinksRow({ backdrops = [] }: { backdrops?: (string | null)[] }) {
             )}
             <span aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-r from-paper/85 via-paper/55 to-transparent dark:from-paper/90 dark:via-paper/70 dark:to-paper/35" />
             <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-              {FALL_PARTICLES.map((p, pIdx) => (
-                <span key={pIdx} style={{ left: p.left, "--fall-dur": p.dur, "--fall-delay": p.delay, "--drift": p.drift, "--spin": p.spin, } as React.CSSProperties} className={`free-fall-item absolute -top-2 rounded-full bg-[hsl(var(--hue)_75%_44%/0.7)] dark:bg-[hsl(var(--hue)_90%_72%/0.65)] ${p.size}`} />
-              ))}
-            </span>
+              {FALL_PARTICLES.map((p, pIdx) => (<span key={pIdx} style={{ left: p.left, "--fall-dur": p.dur, "--fall-delay": p.delay, "--drift": p.drift, "--spin": p.spin, } as React.CSSProperties} className={`free-fall-item absolute -top-2 rounded-full bg-[hsl(var(--hue)_75%_44%/0.7)] dark:bg-[hsl(var(--hue)_90%_72%/0.65)] ${p.size}`} />))}</span>
             <span aria-hidden className="pointer-events-none absolute -right-5 -top-5 size-16 rounded-full bg-[hsl(var(--hue)_80%_55%/0.12)] transition duration-300 group-hover:scale-150 group-hover:bg-[hsl(var(--hue)_80%_55%/0.22)]" />
             <span className="relative grid size-10 shrink-0 place-items-center rounded-xl bg-[hsl(var(--hue)_80%_52%/0.16)] text-[hsl(var(--hue)_65%_42%)] transition duration-200 group-hover:scale-110 dark:bg-[hsl(var(--hue)_80%_60%/0.24)] dark:text-[hsl(var(--hue)_85%_72%)]">
               <Icon className={`size-5 ${spin ? "animate-icon-spin-slow" : "animate-icon-float"}`} strokeWidth={1.9} />

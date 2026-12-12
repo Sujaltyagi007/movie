@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { clampPage } from "@/lib/feed";
 import { discoverAnime } from "@/lib/tmdb";
 import { MediaGridSkeleton } from "@/components/media-grid";
@@ -29,9 +29,6 @@ async function Anime({ searchParams }: Pick<PageProps<"/anime">, "searchParams">
   const page = clampPage(typeof sp.page === "string" ? sp.page : null);
   const result = await discoverAnime(page);
   return (
-    <InfiniteMediaGrid feedQuery="tag=anime" initialItems={result.items}
-      initialPage={page} totalPages={result.totalPages}
-      emptyHint="Nothing to show right now."
-    />
+    <InfiniteMediaGrid feedQuery="tag=anime" initialItems={result.items} initialPage={page} totalPages={result.totalPages} emptyHint="Nothing to show right now." />
   );
 }

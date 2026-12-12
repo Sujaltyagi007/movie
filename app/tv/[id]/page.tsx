@@ -2,8 +2,8 @@ import Image from "next/image";
 import type { Metadata } from "next";
 import { Fragment, Suspense } from "react";
 import { notFound } from "next/navigation";
-import { TvEpisodePlay } from "@/components/player";
 import { MediaRow } from "@/components/media-row";
+import { TvEpisodePlay } from "@/components/player";
 import { getPrerenderIds, getTv } from "@/lib/tmdb";
 import { CalendarClock, Clock, Layers, Radio } from "lucide-react";
 import { formatRuntime, imageUrl, releaseYear } from "@/lib/catalog";
@@ -34,41 +34,21 @@ export default function TvShowPage({ params }: PageProps<"/tv/[id]">) {
 async function TvDetail({ params }: Pick<PageProps<"/tv/[id]">, "params">) {
   const show = await getTv((await params).id);
   if (!show) notFound();
-
   const first = releaseYear(show.date);
   const ended = show.status === "Ended" || show.status === "Canceled";
   const years = ended && show.lastAirDate && releaseYear(show.lastAirDate) !== first ? `${first}–${releaseYear(show.lastAirDate)}` : first;
   const runtime = formatRuntime(show.episodeRuntime);
 
   const facts = [
-    <Fact key="years" icon={<CalendarClock className="size-4" strokeWidth={1.75} />}>
-      {years}
-    </Fact>,
-    <Fact key="seasons" icon={<Layers className="size-4" strokeWidth={1.75} />}>
-      {show.seasonCount} season{show.seasonCount === 1 ? "" : "s"} · {show.episodeCount} episodes
-    </Fact>,
-    runtime && (
-      <Fact key="runtime" icon={<Clock className="size-4" strokeWidth={1.75} />}>
-        {runtime} / ep
-      </Fact>
-    ),
-    show.status && !ended && (
-      <Fact key="status" icon={<Radio className="size-4 text-emerald-400" strokeWidth={1.75} />}>
-        {show.status}
-      </Fact>
-    ),
+    <Fact key="years" icon={<CalendarClock className="size-4" strokeWidth={1.75} />}> {years} </Fact>,
+    <Fact key="seasons" icon={<Layers className="size-4" strokeWidth={1.75} />}> {show.seasonCount} season{show.seasonCount === 1 ? "" : "s"} · {show.episodeCount} episodes </Fact>,
+    runtime && (<Fact key="runtime" icon={<Clock className="size-4" strokeWidth={1.75} />}> {runtime} / ep </Fact>),
+    show.status && !ended && (<Fact key="status" icon={<Radio className="size-4 text-emerald-400" strokeWidth={1.75} />}> {show.status} </Fact>),
   ];
-
   const episodeActions = (
-    <TvEpisodePlay
-      id={show.id} title={show.title} seasons={show.seasons} trailerKey={show.trailerKey} trailers={show.trailers}
-      media={{
-        id: show.id, mediaType: "tv", title: show.title, overview: show.overview, rating: show.rating,
-        date: show.date, genreIds: show.genres.map((g) => g.id), posterPath: show.posterPath, backdropPath: show.backdropPath,
-      }}
-    />
+    <TvEpisodePlay id={show.id} title={show.title} seasons={show.seasons} trailerKey={show.trailerKey} trailers={show.trailers} media={{ id: show.id, mediaType: "tv", title: show.title, overview: show.overview, rating: show.rating, date: show.date, genreIds: show.genres.map((g) => g.id), posterPath: show.posterPath, backdropPath: show.backdropPath }} />
   );
-
+  
   return (
     <Fragment>
       <DetailHero details={show} facts={facts} actions={episodeActions}>

@@ -10,8 +10,7 @@ type IconId = keyof typeof ICONS;
 
 export function generateImageMetadata() {
   return (Object.keys(ICONS) as IconId[]).map((id) => ({
-    id,
-    contentType: "image/png",
+    id, contentType: "image/png",
     size: { width: ICONS[id].size, height: ICONS[id].size },
   }));
 }
