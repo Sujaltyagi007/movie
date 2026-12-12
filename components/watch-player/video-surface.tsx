@@ -1,9 +1,9 @@
 import Link from "next/link";
+import { BufferSpinner } from "./buffer-spinner";
 import { Fragment, type RefObject } from "react";
+import { SlideToUnlock } from "./slide-to-unlock";
 import { formatTime, type AspectMode } from "./utils";
 import type { EpisodeLink, GestureFeedback } from "./types";
-import { SlideToUnlock } from "./slide-to-unlock";
-import { BufferSpinner } from "./buffer-spinner";
 import { AlertCircle, HelpCircle, Lock, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Sun, Volume2, X, Zap } from "lucide-react";
 
 const SHORTCUTS = [

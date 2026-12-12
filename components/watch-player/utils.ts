@@ -1,4 +1,4 @@
-export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4] as const;
+export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 export const SKIP_INTERVALS = [5, 10, 15, 30] as const;
 export const ASPECT_MODES = ["contain", "fill", "cover", "zoom"] as const;
 export type AspectMode = (typeof ASPECT_MODES)[number];

@@ -1,3 +1,9 @@
+// Protection scheme: custom PRNG-XOR stream cipher.
+// Format: "v1." + base64url(nonce[12] || ciphertext)
+// Key derivation: 4× FNV-1a seeded with golden-ratio constant, mixed with
+// static key then nonce. PRNG: 4-state generator producing 32-bit words;
+// each plaintext byte XORed with the corresponding byte of the current word.
+// Plaintext is UTF-8 JSON.
 const SEAL_KEY = "vY7#qL2!mZ9@wK4$";
 
 export function decryptSealedPayload(payload: string): unknown {

@@ -11,7 +11,7 @@ import { PlayerPlaceholder } from "@/components/player-placeholder";
 
 type Params = PageProps<"/watch/[kind]/[id]">;
 
-export const maxDuration = 30;
+export const maxDuration = 300;
 
 export function generateMetadata(): Metadata {
   return { title: "Watch" };
@@ -68,8 +68,6 @@ async function Watch({ params, searchParams }: Params) {
     id: s.id, providerId: s.providerId, label: s.label, kind: "hls", manifestUrl: s.url ? buildProxyUrl(s.url, "m", getMediaReferer(), s.cookie ? { cookie: s.cookie } : undefined) : "",
     resolvedAt: s.resolvedAt,
   }));
-  const hasPlayableStream = servers.some((s) => s.manifestUrl.length > 0);
-
   return (
     <div>
       <BackLink href={backHref} label={title} />
@@ -84,7 +82,7 @@ async function Watch({ params, searchParams }: Params) {
         </h1>
       </div>
 
-      {hasPlayableStream ? (
+      {servers.length > 0 ? (
         <WatchPlayer
           key={label ? `${mediaKind}:${id}:${label}` : `${mediaKind}:${id}`}
           servers={servers}

@@ -1,12 +1,7 @@
 import { useState } from "react";
 import { formatTime } from "./utils";
 
-export function ProgressBar({ currentTime, duration, bufferedEnd, onSeek }: {
-  currentTime: number;
-  duration: number;
-  bufferedEnd: number;
-  onSeek: (time: number) => void;
-}) {
+export function ProgressBar({ currentTime, duration, bufferedEnd, onSeek }: { currentTime: number; duration: number; bufferedEnd: number; onSeek: (time: number) => void; }) {
   const [hoverSeek, setHoverSeek] = useState<{ readonly time: number; readonly pct: number } | null>(null);
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const bufferedPct = duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0;
@@ -19,10 +14,7 @@ export function ProgressBar({ currentTime, duration, bufferedEnd, onSeek }: {
   };
 
   return (
-    <div className="relative mb-1 flex h-7 touch-none items-center sm:mb-2 sm:h-6" onPointerDown={(e) => updatePreview(e.currentTarget, e.clientX)}
-      onPointerMove={(e) => updatePreview(e.currentTarget, e.clientX)} onPointerUp={() => setHoverSeek(null)}
-      onPointerCancel={() => setHoverSeek(null)} onPointerLeave={() => setHoverSeek(null)}
-    >
+    <div className="relative mb-1 flex h-7 touch-none items-center sm:mb-2 sm:h-6" onPointerDown={(e) => updatePreview(e.currentTarget, e.clientX)} onPointerMove={(e) => updatePreview(e.currentTarget, e.clientX)} onPointerUp={() => setHoverSeek(null)} onPointerCancel={() => setHoverSeek(null)} onPointerLeave={() => setHoverSeek(null)}    >
       {hoverSeek !== null && (
         <span className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md bg-black/85 px-1.5 py-0.5 font-mono text-[11px] text-white shadow" style={{ left: `${hoverSeek.pct}%` }}>
           {formatTime(hoverSeek.time)}

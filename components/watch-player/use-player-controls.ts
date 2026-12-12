@@ -63,20 +63,33 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
   }, []);
 
   useEffect(() => {
+    const video = videoRef.current;
     const onFsChange = (): void => {
-      const isFs = document.fullscreenElement === containerRef.current;
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      const isFs =
+        doc.fullscreenElement === containerRef.current ||
+        doc.webkitFullscreenElement === containerRef.current;
       setFullscreen(isFs);
       const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void>; unlock?: () => void };
       if (isFs) void orientation?.lock?.("landscape").catch(() => undefined);
       else orientation?.unlock?.();
     };
+    const onWebkitBegin = (): void => setFullscreen(true);
+    const onWebkitEnd = (): void => setFullscreen(false);
+
     document.addEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("webkitfullscreenchange", onFsChange);
+    video?.addEventListener("webkitbeginfullscreen", onWebkitBegin);
+    video?.addEventListener("webkitendfullscreen", onWebkitEnd);
     return () => {
       document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("webkitfullscreenchange", onFsChange);
+      video?.removeEventListener("webkitbeginfullscreen", onWebkitBegin);
+      video?.removeEventListener("webkitendfullscreen", onWebkitEnd);
       if (hideTimerRef.current !== null) clearTimeout(hideTimerRef.current);
       if (bufferTimerRef.current !== null) clearTimeout(bufferTimerRef.current);
     };
-  }, [containerRef]);
+  }, [containerRef, videoRef]);
 
   const togglePlay = useCallback((): void => {
     const video = videoRef.current;
@@ -142,11 +155,41 @@ export function usePlayerControls({ videoRef, containerRef, mediaKey, title, onT
   }, [playbackRate, selectSpeed, flashSeek]);
 
   const toggleFullscreen = useCallback((): void => {
-    const el = containerRef.current;
+    const el = containerRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void }) | null;
+    const video = videoRef.current as (HTMLVideoElement & {
+      webkitEnterFullscreen?: () => void;
+      webkitExitFullscreen?: () => void;
+      webkitDisplayingFullscreen?: boolean;
+    }) | null;
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
     if (el === null) return;
-    if (document.fullscreenElement === el) void document.exitFullscreen().catch(() => undefined);
-    else void el.requestFullscreen().catch(() => undefined);
-  }, [containerRef]);
+
+    if (doc.fullscreenElement === el) {
+      void doc.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    if (doc.webkitFullscreenElement === el && doc.webkitExitFullscreen) {
+      void Promise.resolve(doc.webkitExitFullscreen()).catch(() => undefined);
+      return;
+    }
+    if (video?.webkitDisplayingFullscreen && video.webkitExitFullscreen) {
+      try { video.webkitExitFullscreen(); } catch { }
+      return;
+    }
+
+    if (typeof el.requestFullscreen === "function") {
+      void el.requestFullscreen().catch(() => {
+        try { video?.webkitEnterFullscreen?.(); } catch { }
+      });
+    } else if (typeof el.webkitRequestFullscreen === "function") {
+      try { void Promise.resolve(el.webkitRequestFullscreen()).catch(() => undefined); } catch { }
+    } else if (typeof video?.webkitEnterFullscreen === "function") {
+      try { video.webkitEnterFullscreen(); } catch { }
+    }
+  }, [containerRef, videoRef]);
 
   const togglePiP = useCallback((): void => {
     const video = videoRef.current;

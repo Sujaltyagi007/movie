@@ -9,15 +9,7 @@ export function BufferSpinner({ className = "size-12" }: { className?: string })
         </linearGradient>
       </defs>
       <circle cx="25" cy="25" r="20" stroke="white" strokeOpacity="0.12" strokeWidth="5" />
-      <circle
-        cx="25"
-        cy="25"
-        r="20"
-        stroke="url(#buffer-spinner-gradient)"
-        strokeWidth="5"
-        strokeLinecap="round"
-        strokeDasharray="78 148"
-      />
+      <circle cx="25" cy="25" r="20" stroke="url(#buffer-spinner-gradient)" strokeWidth="5" strokeLinecap="round" strokeDasharray="78 148" />
     </svg>
   );
 }

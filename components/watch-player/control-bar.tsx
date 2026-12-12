@@ -9,15 +9,11 @@ import type { AudioOption, EpisodeLink, MenuKey, QualityOption, SubtitleOption }
 import { AudioLines, Captions, Check, ChevronRight, Lock, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, Server, Volume2, VolumeX, X } from "lucide-react";
 
 export function ControlBar({
-  visible, playing, currentTime, duration, bufferedEnd, muted, volume, playbackRate, fullscreen,
-  showRemaining, onToggleRemaining,
+  visible, playing, currentTime, duration, bufferedEnd, muted, volume, playbackRate, fullscreen, showRemaining, onToggleRemaining,
   audioTracks, activeAudioId, subtitleTracks, activeSubtitleId, qualityLevels, activeQualityId,
-  servers, activeServerId, onSelectServer,
-  nextEpisode,
-  openMenu, setOpenMenu,
+  servers, activeServerId, onSelectServer, nextEpisode, openMenu, setOpenMenu,
   onTogglePlay, onSkip, onSeek, onToggleMute, onChangeVolume, onSelectAudio, onSelectSubtitle, onSelectSpeed, onSelectQuality,
-  onTogglePiP, onToggleFullscreen,
-  skipInterval, onSelectSkipInterval, aspectMode, onSelectAspectMode, onToggleLock,
+  onTogglePiP, onToggleFullscreen, skipInterval, onSelectSkipInterval, aspectMode, onSelectAspectMode, onToggleLock
 }: {
   visible: boolean;
   playing: boolean;

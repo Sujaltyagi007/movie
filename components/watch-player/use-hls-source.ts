@@ -3,10 +3,11 @@ import { readPrefs, writePrefs } from "./utils";
 import type { StreamSource } from "@/lib/streams";
 import type { AudioOption, QualityOption, SubtitleOption } from "./types";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { shouldFailoverImmediately, shouldRefetchSource } from "@/lib/hls-failover";
 
 export type PendingSwitch = { readonly time: number; readonly play: boolean };
 
-export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onReady, onFatal }: { videoRef: RefObject<HTMLVideoElement | null>; source: StreamSource | undefined; retryKey: number; pendingSwitchRef: RefObject<PendingSwitch | null>; onReady: () => void; onFatal: (reason?: string, statusCode?: number) => void; }) {
+export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onReady, onFatal }: { videoRef: RefObject<HTMLVideoElement | null>; source: StreamSource | undefined; retryKey: number; pendingSwitchRef: RefObject<PendingSwitch | null>; onReady: () => void; onFatal: (reason?: string, statusCode?: number, codecFailure?: boolean, refetchSource?: boolean) => void; }) {
   const hlsRef = useRef<Hls | null>(null);
   const lastSubIdRef = useRef<number>(0);
   const wasPlayingOnAudioSwitchRef = useRef(false);
@@ -74,6 +75,14 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
         abrBandWidthFactor: 0.85, abrBandWidthUpFactor: 0.8, abrEwmaDefaultEstimate: 800_000,
         manifestLoadingTimeOut: 10_000, fragLoadingTimeOut: 10_000, fragLoadingMaxRetry: 2,
         fragLoadingRetryDelay: 300, fragLoadingMaxRetryTimeout: 5_000,
+        playlistLoadPolicy: {
+          default: {
+            ...Hls.DefaultConfig.playlistLoadPolicy.default,
+            maxTimeToFirstByteMs: 12_000,
+            timeoutRetry: { maxNumRetry: 0, retryDelayMs: 0, maxRetryDelayMs: 0 },
+            errorRetry: { maxNumRetry: 0, retryDelayMs: 0, maxRetryDelayMs: 0 },
+          },
+        },
       });
       hlsRef.current = hls;
 
@@ -124,12 +133,12 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
       let consecutiveFragFails = 0;
       let fatalFired = false;
 
-      const triggerFatal = (msg: string, code?: number): void => {
+      const triggerFatal = (msg: string, code?: number, codecFailure = false, refetch = false): void => {
         if (fatalFired || disposed) return;
         fatalFired = true;
-        hls.destroy();
         if (hlsRef.current === hls) hlsRef.current = null;
-        onFatal(msg, code);
+        queueMicrotask(() => hls.destroy());
+        onFatal(msg, code, codecFailure, refetch);
       };
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -177,10 +186,17 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
           details: data.details,
           reason: data.reason,
           code: statusCode,
-          url: data.url,
+          errorName: data.error instanceof Error ? data.error.name : undefined,
+          errorMessage: data.error instanceof Error ? data.error.message : undefined,
+          mimeType: data.mimeType,
+          sourceBufferName: data.sourceBufferName,
+          resource: data.url?.split("?")[0],
         });
-        const isImmediateFailover = data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT || data.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT || statusCode === 502 || statusCode === 403 || statusCode === 401;
-        const isCodecError = data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR;
+        const isImmediateFailover = shouldFailoverImmediately(data.details, statusCode);
+        const needsRefetch = shouldRefetchSource(statusCode);
+        const isCodecError = data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR
+          || data.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR
+          || data.details === Hls.ErrorDetails.BUFFER_INCOMPATIBLE_CODECS_ERROR;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !isImmediateFailover && networkRetries < 2) {
           networkRetries += 1;
           hls.startLoad();
@@ -188,8 +204,8 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
           mediaRetries += 1;
           hls.recoverMediaError();
         } else {
-          const msg = isCodecError ? "Your browser does not support this stream's video codec (HEVC/H.265)." : `${data.details}${statusCode ? ` (HTTP ${statusCode})` : ""}`;
-          triggerFatal(msg, statusCode);
+          const msg = isCodecError ? "This stream uses a video codec that your browser cannot play." : `${data.details}${statusCode ? ` (HTTP ${statusCode})` : ""}`;
+          triggerFatal(msg, statusCode, isCodecError, needsRefetch);
         }
       });
 

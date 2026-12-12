@@ -1,5 +1,5 @@
-import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Lock } from "lucide-react";
+import { useState, type PointerEvent as ReactPointerEvent } from "react";
 
 const TRACK_WIDTH = 176;
 const HANDLE_SIZE = 32;
@@ -32,33 +32,16 @@ export function SlideToUnlock({ onUnlock }: { onUnlock: () => void }) {
   };
 
   return (
-    <div
-      className="absolute top-2.5 left-1/2 z-30 -translate-x-1/2 select-none sm:top-3"
-      style={{ width: TRACK_WIDTH }}
-      onPointerDown={(e) => e.stopPropagation()}
-      onPointerMove={(e) => e.stopPropagation()}
-    >
+    <div className="absolute top-2.5 left-1/2 z-30 -translate-x-1/2 select-none sm:top-3" style={{ width: TRACK_WIDTH }} onPointerDown={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()}    >
       <div className="relative flex h-8 items-center overflow-hidden rounded-full border border-white/15 bg-black/50 backdrop-blur-md">
-        <span
-          className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] font-medium tracking-wide text-white/55 transition-opacity"
-          style={{ opacity: Math.max(0, 1 - offset / (MAX_DRAG * 0.6)) }}
-        >
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] font-medium tracking-wide text-white/55 transition-opacity" style={{ opacity: Math.max(0, 1 - offset / (MAX_DRAG * 0.6)) }}        >
           Slide to unlock
         </span>
-        <div
-          role="slider"
-          aria-label="Slide to unlock controls"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round((offset / MAX_DRAG) * 100)}
-          tabIndex={0}
+        <div role="slider" aria-label="Slide to unlock controls" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((offset / MAX_DRAG) * 100)} tabIndex={0}
           className="absolute top-0.5 left-0.5 flex size-7 touch-none items-center justify-center rounded-full bg-white text-black shadow active:scale-95"
           style={{ transform: `translateX(${offset}px)`, transition: dragging ? "none" : "transform 200ms ease" }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          onKeyDown={(e) => {
+          onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp} onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") onUnlock();
           }}
         >

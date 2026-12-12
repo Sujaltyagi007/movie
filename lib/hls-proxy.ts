@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookieHeaderFrom, fetchUpstreamTextViaNode } from "@/lib/egress-fetch";
+import { rewriteHlsMediaUri } from "./hls-manifest";
 
 export const PROXY_CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -76,6 +77,55 @@ export function buildProxyUrl(
   return kind === "m" ? `/api/hls/p?t=${tok}` : `/api/hls/s?t=${tok}`;
 }
 
+function getMediaHost(upstreamUrl: string): string {
+  try { return new URL(upstreamUrl).hostname; } catch { return ""; }
+}
+
+function isKeyOrInitSegment(line: string): boolean {
+  return line.startsWith("#EXT-X-KEY") || line.startsWith("#EXT-X-MAP");
+}
+
+function getRootDomain(hostname: string): string {
+  const parts = hostname.split(".");
+  return parts.length > 2 ? parts.slice(-2).join(".") : hostname;
+}
+
+function segmentHostDiffers(uri: string, base: URL, mediaHost: string): boolean {
+  try {
+    const resolved = new URL(uri, base);
+    return getRootDomain(resolved.hostname) !== getRootDomain(mediaHost);
+  } catch { return false; }
+}
+
+const HEVC_CODEC_RE = /^(?:hev1|hvc1)\./i;
+
+function hasHevcCodec(streamInfLine: string): boolean {
+  const m = streamInfLine.match(/CODECS="([^"]+)"/i);
+  if (!m) return false;
+  return m[1].split(",").some((c) => HEVC_CODEC_RE.test(c.trim()));
+}
+
+function filterHevcVariants(lines: string[]): string[] {
+  const variants: { infIdx: number; uriIdx: number; hevc: boolean }[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith("#EXT-X-STREAM-INF")) {
+      let uriIdx = i + 1;
+      while (uriIdx < lines.length && (!lines[uriIdx] || lines[uriIdx].startsWith("#"))) uriIdx++;
+      if (uriIdx < lines.length) {
+        variants.push({ infIdx: i, uriIdx, hevc: hasHevcCodec(lines[i]) });
+      }
+    }
+  }
+  if (variants.length === 0) return lines;
+  const hasNonHevc = variants.some((v) => !v.hevc);
+  if (!hasNonHevc) return lines;
+  const dropLines = new Set<number>();
+  for (const v of variants) {
+    if (v.hevc) { dropLines.add(v.infIdx); dropLines.add(v.uriIdx); }
+  }
+  return lines.filter((_, i) => !dropLines.has(i));
+}
+
 export function rewriteHlsManifest(
   manifestText: string,
   upstreamUrl: string,
@@ -83,34 +133,65 @@ export function rewriteHlsManifest(
   cookie?: string,
 ): string {
   const base = new URL(upstreamUrl);
+  const mediaHost = getMediaHost(upstreamUrl);
   const toProxy = (raw: string, kind: "m" | "s"): string => {
     const abs = new URL(raw, base).toString();
     return buildProxyUrl(abs, kind, referer, cookie ? { cookie } : undefined);
   };
 
+  let lines = manifestText.split(/\r?\n/);
+  const isMaster = lines.some((l) => l.trimStart().startsWith("#EXT-X-STREAM-INF"));
+  if (isMaster) lines = filterHevcVariants(lines);
+  const out: string[] = [];
   let expectPlaylistUri = false;
+  let inCueOut = false;
+  let skipDiscontinuityAfterCueIn = false;
 
-  return manifestText
-    .split(/\r?\n/)
-    .map((line) => {
-      const l = line.trim();
-      if (!l) return l;
-      if (l.startsWith("#EXT-X-STREAM-INF")) {
-        expectPlaylistUri = true;
-        return l;
-      }
-      if (l.startsWith("#EXT-X-KEY") || l.startsWith("#EXT-X-MAP")) {
-        return l.replace(/URI="([^"]+)"/i, (_m, u: string) => `URI="${toProxy(u, "s")}"`);
-      }
-      if (l.startsWith("#EXT-X-MEDIA") || l.startsWith("#EXT-X-I-FRAME-STREAM-INF")) {
-        return l.replace(/URI="([^"]+)"/i, (_m, u: string) => `URI="${toProxy(u, "m")}"`);
-      }
-      if (l.startsWith("#")) return l;
-      const isPlaylist = expectPlaylistUri || /\.m3u8(?:$|[?#])/i.test(l);
-      expectPlaylistUri = false;
-      return toProxy(l, isPlaylist ? "m" : "s");
-    })
-    .join("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim();
+    if (!l) { out.push(l); continue; }
+
+    // Ad removal: strip CUE-OUT/CUE-IN pairs and segments between them
+    if (l.startsWith("#EXT-X-CUE-OUT")) { inCueOut = true; continue; }
+    if (l.startsWith("#EXT-X-CUE-IN")) { inCueOut = false; skipDiscontinuityAfterCueIn = true; continue; }
+    if (inCueOut) continue;
+    if (skipDiscontinuityAfterCueIn && l === "#EXT-X-DISCONTINUITY") { skipDiscontinuityAfterCueIn = false; continue; }
+    skipDiscontinuityAfterCueIn = false;
+
+    // Drop SCTE-35 comment blocks
+    if (l.startsWith("#EXT-X-DATERANGE") && /SCTE35/i.test(l)) continue;
+    if (l.startsWith("#EXT-OATCLS") || l.startsWith("#EXT-X-SCTE35")) continue;
+
+    // Master playlist: skip ad renditions
+    if (l.startsWith("#EXT-X-MEDIA") && /GROUP-ID="[^"]*ad[^"]*"/i.test(l)) continue;
+
+    if (l.startsWith("#EXT-X-STREAM-INF")) {
+      expectPlaylistUri = true;
+      out.push(l);
+      continue;
+    }
+    if (isKeyOrInitSegment(l)) {
+      out.push(l.replace(/URI="([^"]+)"/i, (_m, u: string) => `URI="${toProxy(u, "s")}"`));
+      continue;
+    }
+    if (l.startsWith("#EXT-X-MEDIA")) {
+      out.push(rewriteHlsMediaUri(l, toProxy));
+      continue;
+    }
+    if (l.startsWith("#EXT-X-I-FRAME-STREAM-INF")) {
+      out.push(l.replace(/URI="([^"]+)"/i, (_m, u: string) => `URI="${toProxy(u, "m")}"`));
+      continue;
+    }
+    if (l.startsWith("#")) { out.push(l); continue; }
+
+    // URI line: check for cross-origin ad segments
+    const isPlaylist = expectPlaylistUri || /\.m3u8(?:$|[?#])/i.test(l);
+    expectPlaylistUri = false;
+    if (!isPlaylist && mediaHost && segmentHostDiffers(l, base, mediaHost)) continue;
+    out.push(toProxy(l, isPlaylist ? "m" : "s"));
+  }
+
+  return out.join("\n");
 }
 
 export type UpstreamFetchOptions = {

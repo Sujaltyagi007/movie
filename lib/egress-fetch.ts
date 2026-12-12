@@ -36,7 +36,8 @@ interface HealthState {
 
 const MIN_COOLDOWN_MS = 60_000;
 const MAX_COOLDOWN_MS = 15 * 60_000;
-const DEFAULT_TIMEOUT_MS = 15_000;
+const DEFAULT_TIMEOUT_MS = 45_000;
+const PROBE_TIMEOUT_MS = 45_000;
 
 const healthMap = new Map<EgressVia, HealthState>();
 const directAgents = new Map<number, Agent>();
@@ -147,13 +148,27 @@ function recordFailure(via: EgressVia): void {
   healthMap.set(via, { failures, cooldownUntil: Date.now() + cooldownMs });
 }
 
-function buildChain(urlStr: string): EgressVia[] {
-  if (!isEgressHost(urlStr)) {
+function isJinaEnabled(): boolean {
+  if (process.env.JINA === '0') return false;
+  return process.env.JINA === '1' || Boolean(process.env.VERCEL);
+}
+
+function isCloudflareBlockHtml(text: string): boolean {
+  return (
+    text.includes('Attention Required! | Cloudflare') ||
+    text.includes('Sorry, you have been blocked') ||
+    text.includes('<title>Just a moment...</title>')
+  );
+}
+
+function buildChain(urlStr: string, options: UpstreamTextOptions): EgressVia[] {
+  if (!isEgressHost(urlStr) || options.isManifest) {
     return ['direct'];
   }
 
   const candidates: EgressVia[] = [];
-  if (process.env.JINA === '1') candidates.push('jina');
+  // r.jina.ai renders HTML documents; it blocks/corrupts /api/sources and manifests.
+  if (isJinaEnabled() && !options.isApi) candidates.push('jina');
   if (process.env.RELAY_URL?.trim()) candidates.push('relay');
   if (getProxyUrls().length > 0) candidates.push('proxy');
 
@@ -269,7 +284,12 @@ async function fetchViaJina(input: string, signal: AbortSignal): Promise<Upstrea
   });
 
   const text = await res.text();
-  if (!res.ok) return null;
+  if (isCloudflareBlockHtml(text)) {
+    return { ok: false, status: 403, finalUrl: input, via: 'jina' };
+  }
+  if (!res.ok) {
+    return { ok: false, status: res.status, finalUrl: input, via: 'jina' };
+  }
 
   return {
     ok: true,
@@ -330,7 +350,12 @@ async function fetchViaDispatcher(
 
   const cookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
   const text = await res.text();
-  if (!res.ok) return null;
+  if (isCloudflareBlockHtml(text)) {
+    return { ok: false, status: 403, finalUrl: res.url || input, via };
+  }
+  if (!res.ok) {
+    return { ok: false, status: res.status, finalUrl: res.url || input, via };
+  }
 
   return {
     ok: true,
@@ -359,10 +384,30 @@ async function attemptVia(
     if (urls.length === 0) return null;
     const proxyUrl = pickProxyUrl(urls);
     const res = await fetchViaDispatcher(input, options, 'proxy', getProxyAgent(proxyUrl), signal);
-    if (!res) rotateProxyOnFailure(urls);
+    if (!res || !res.ok) rotateProxyOnFailure(urls);
     return res;
   }
   return fetchViaDispatcher(input, options, 'direct', getDirectAgent(options.family), signal);
+}
+
+function sleepWithSignal(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function isRetryableFailure(result: UpstreamTextResult | null): boolean {
+  if (!result) return true;
+  return result.status >= 500 || result.status === 429;
 }
 
 export async function fetchUpstreamTextViaNode(
@@ -370,18 +415,37 @@ export async function fetchUpstreamTextViaNode(
   options: UpstreamTextOptions
 ): Promise<UpstreamTextResult | null> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const chain = buildChain(input);
+  const chain = buildChain(input, options);
 
   for (const via of chain) {
     if (options.signal?.aborted) return null;
 
     const { signal, cleanup } = createLinkedAbort(timeoutMs, options.signal);
     try {
-      const result = await attemptVia(via, input, options, signal);
+      let result: UpstreamTextResult | null = null;
+      try {
+        result = await attemptVia(via, input, options, signal);
+      } catch {
+        result = null;
+      }
       if (result && result.ok) {
         recordSuccess(via);
         return result;
       }
+
+      // Fast 5xx/502/429 or transient socket error: retry once with jitter within the same budget.
+      if (isRetryableFailure(result) && !signal.aborted && !options.signal?.aborted) {
+        const jitterMs = 300 + Math.floor(Math.random() * 500);
+        await sleepWithSignal(jitterMs, signal);
+        if (!signal.aborted && !options.signal?.aborted) {
+          const retry = await attemptVia(via, input, options, signal).catch(() => null);
+          if (retry && retry.ok) {
+            recordSuccess(via);
+            return retry;
+          }
+        }
+      }
+
       recordFailure(via);
     } catch {
       recordFailure(via);
@@ -403,7 +467,7 @@ async function probeOne(
   }
 
   const start = Date.now();
-  const { signal, cleanup } = createLinkedAbort(10_000);
+  const { signal, cleanup } = createLinkedAbort(PROBE_TIMEOUT_MS);
   try {
     if (via === 'jina') {
       const res = await undiciFetch(`https://r.jina.ai/${targetUrl}`, {
@@ -417,12 +481,14 @@ async function probeOne(
         redirect: 'follow',
         signal,
       });
-      await res.arrayBuffer();
+      const text = await res.text();
+      const blocked = isCloudflareBlockHtml(text);
       return {
-        ok: res.ok,
-        status: res.status,
+        ok: res.ok && !blocked,
+        status: blocked ? 403 : res.status,
         latencyMs: Date.now() - start,
         configured: true,
+        ...(blocked ? { error: 'cloudflare blocked via jina' } : {}),
       };
     }
 
@@ -477,7 +543,7 @@ export async function probeEgress(): Promise<{
   proxy: EgressProbeEntry;
 }> {
   const targetUrl = 'https://vidly.pro/';
-  const jinaConfigured = process.env.JINA === '1';
+  const jinaConfigured = isJinaEnabled();
   const proxyConfigured = getProxyUrls().length > 0;
 
   const [direct, jina, proxy] = await Promise.all([

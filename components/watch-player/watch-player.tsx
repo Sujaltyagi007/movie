@@ -80,6 +80,70 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
     }, [episode, mediaKind, season, tmdbId]
   );
 
+  const racePlayedRef = useRef(false);
+
+  useEffect(() => {
+    if (!mediaKind || !tmdbId) return;
+    const lazy = initialServers.filter((s) => !s.manifestUrl);
+    if (lazy.length === 0) return;
+
+    racePlayedRef.current = false;
+    const controller = new AbortController();
+    switchAbortRef.current = controller;
+    controls.setBuffering(true);
+
+    let pending = 0;
+    const seen = new Set<string>();
+
+    for (const s of lazy) {
+      const prov = s.providerId ?? s.id.split("-")[0];
+      if (seen.has(prov)) continue;
+      seen.add(prov);
+      pending++;
+
+      fetchFreshProvider(prov, controller.signal)
+        .then((fresh) => {
+          if (controller.signal.aborted || fresh.length === 0) return;
+          for (const item of fresh) {
+            liveRefreshedIdsRef.current.add(item.id);
+            failedIdsRef.current.delete(item.id);
+          }
+          setServerList((prev) => {
+            const next: StreamSource[] = [];
+            let replaced = false;
+            for (const item of prev) {
+              const p = item.providerId ?? item.id.split("-")[0];
+              if (p === prov) {
+                if (!replaced) { next.push(...fresh); replaced = true; }
+              } else next.push(item);
+            }
+            return replaced ? next : [...prev, ...fresh];
+          });
+
+          if (!racePlayedRef.current) {
+            racePlayedRef.current = true;
+            setActiveServerId(fresh[0].id);
+            setErrorReason(null);
+            controls.setFatalError(false);
+            setLoadedSource(fresh[0]);
+            controls.setBuffering(false);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          pending--;
+          if (pending === 0 && !racePlayedRef.current && !controller.signal.aborted) {
+            controls.setBuffering(false);
+            setErrorReason("No working stream is currently available for this title.");
+            controls.setFatalError(true);
+          }
+        });
+    }
+
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mediaKind, tmdbId]);
+
   const activateServer = useCallback(
     async (target: StreamSource, isManual: boolean, forceRefresh = false): Promise<void> => {
       switchAbortRef.current?.abort();
@@ -187,6 +251,7 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
           failedIdsRef.current.add(candidate.id);
         }
       }
+
       controls.setBuffering(false);
       setErrorReason(`No working stream is currently available for this title.`);
       controls.setFatalError(true);
@@ -205,16 +270,76 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
       controls.setFatalError(false);
       lastSwitchTargetRef.current = null;
     },
-    onFatal: (reason) => {
+    onFatal: (reason, _statusCode, codecFailure, refetchSource) => {
       const current = activeServer;
-      if (current && !isSourceFresh(current) && !liveRefreshedIdsRef.current.has(current.id) && mediaKind && tmdbId) {
+
+      // On 403/410: refetch /api/source once with cache bypass
+      if (refetchSource && current && !liveRefreshedIdsRef.current.has(`refetch:${current.id}`) && mediaKind && tmdbId) {
+        liveRefreshedIdsRef.current.add(`refetch:${current.id}`);
+        void activateServer(current, manualSwitchRef.current, true);
+        return;
+      }
+
+      if (!codecFailure && current && !isSourceFresh(current) && !liveRefreshedIdsRef.current.has(current.id) && mediaKind && tmdbId) {
         liveRefreshedIdsRef.current.add(current.id);
         void activateServer(current, manualSwitchRef.current, true);
         return;
       }
 
       if (current) {
-        failedIdsRef.current.add(current.id);
+        if (codecFailure && current.providerId) {
+          for (const server of serverList) {
+            if (server.providerId === current.providerId) failedIdsRef.current.add(server.id);
+          }
+        } else {
+          failedIdsRef.current.add(current.id);
+        }
+
+        if (codecFailure && mediaKind && tmdbId) {
+          const lazyProviders = serverList.filter((s) => s.id !== current.id && !failedIdsRef.current.has(s.id));
+          if (lazyProviders.length > 0) {
+            const controller = new AbortController();
+            switchAbortRef.current?.abort();
+            switchAbortRef.current = controller;
+            controls.setBuffering(true);
+            void Promise.any(
+              lazyProviders.map(async (s) => {
+                const prov = s.providerId ?? s.id.split("-")[0];
+                const fresh = await fetchFreshProvider(prov, controller.signal);
+                if (fresh.length === 0) throw new Error("empty");
+                return { server: fresh[0], freshList: fresh, provider: prov };
+              }),
+            ).then(({ server, freshList, provider }) => {
+              if (controller.signal.aborted) return;
+              controller.abort();
+              for (const item of freshList) { liveRefreshedIdsRef.current.add(item.id); failedIdsRef.current.delete(item.id); }
+              setServerList((prev) => {
+                const next: StreamSource[] = [];
+                let replaced = false;
+                for (const item of prev) {
+                  const p = item.providerId ?? item.id.split("-")[0];
+                  if (p === provider) { if (!replaced) { next.push(...freshList); replaced = true; } }
+                  else next.push(item);
+                }
+                return replaced ? next : [...prev, ...freshList];
+              });
+              const video = videoRef.current;
+              const snapshot: PendingSwitch = video && video.currentTime > 0 ? { time: video.currentTime, play: !video.paused } : (pendingSwitchRef.current ?? lastSwitchTargetRef.current ?? { time: controls.currentTime, play: controls.playing });
+              pendingSwitchRef.current = snapshot;
+              setActiveServerId(server.id);
+              setErrorReason(null);
+              controls.setFatalError(false);
+              setLoadedSource(server);
+            }).catch(() => {
+              if (controller.signal.aborted) return;
+              controls.setBuffering(false);
+              setErrorReason("No working stream is currently available for this title.");
+              controls.setFatalError(true);
+            });
+            return;
+          }
+        }
+
         const nextBest = serverList.find((s) => s.id !== current.id && !failedIdsRef.current.has(s.id) && s.manifestUrl.length > 0) ?? serverList.find((s) => s.id !== current.id && !failedIdsRef.current.has(s.id));
         if (nextBest) { void activateServer(nextBest, false, false); return; }
       }

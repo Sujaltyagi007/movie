@@ -15,17 +15,17 @@ type Particle = {
 };
 
 const LIGHT_COLORS = [
-  "79, 70, 229",   // indigo
-  "147, 51, 234",  // purple
-  "217, 119, 6",   // amber
-  "2, 132, 199",   // sky
+  "79, 70, 229",
+  "147, 51, 234",
+  "217, 119, 6",
+  "2, 132, 199"
 ] as const;
 
 const DARK_COLORS = [
-  "165, 180, 252", // indigo-300
-  "216, 180, 254", // purple-300
-  "251, 191, 36",  // amber-400
-  "56, 189, 248",  // sky-400
+  "165, 180, 252",
+  "216, 180, 254",
+  "251, 191, 36",
+  "56, 189, 248",
 ] as const;
 
 function makeParticle(w: number, h: number, randomY: boolean): Particle {

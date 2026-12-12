@@ -97,9 +97,7 @@ export function InfiniteMediaGrid({ feedQuery, initialItems, initialPage, totalP
 
       {items.length > 0 && (
         <div className="mt-10 flex min-h-12 flex-col items-center justify-center gap-3 text-center">
-          {status === "loading" ? (
-            <Loader size="sm" label="Loading more" showLabel />
-          ) : status === "error" ? (
+          {status === "loading" ? (<Loader size="sm" label="Loading more" showLabel />) : status === "error" ? (
             <Fragment>
               <p className="text-sm text-muted">Couldn&apos;t load more titles.</p>
               <button type="button" onClick={() => void loadMore()} className={`${button} bg-ink text-paper shadow-md hover:bg-ink-soft`}>
@@ -120,7 +118,6 @@ export function InfiniteMediaGrid({ feedQuery, initialItems, initialPage, totalP
           ) : null}
         </div>
       )}
-
       <p aria-live="polite" className="sr-only"> {announcement} </p>
     </div>
   );

@@ -31,9 +31,7 @@ export function MediaCard({ item, showType = false, sizes }: { item: Media; show
   return (
     <Link href={mediaHref(item)} className="group block rounded-2xl outline-accent transition-transform duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-4">
       <div className="relative aspect-2/3 overflow-hidden rounded-2xl bg-paper shadow-card ring-1 ring-ink/5 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:ring-ink/15">
-        {poster ? (
-          <Image src={poster} alt={item.title} fill sizes={sizes} className="object-cover transition duration-500 group-hover:scale-105" />
-        ) : (
+        {poster ? (<Image src={poster} alt={item.title} fill sizes={sizes} className="object-cover transition duration-500 group-hover:scale-105" />) : (
           <div className="grid h-full place-items-center text-muted">
             <Fallback className="size-8" strokeWidth={1.5} />
           </div>
