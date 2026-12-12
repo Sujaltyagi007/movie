@@ -65,8 +65,6 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
       }
     };
 
-    console.log("[HLS-DEBUG] source:", { kind: source.kind, url: source.manifestUrl?.slice(0, 80), supported: Hls.isSupported(), videoEl: !!video });
-
     if (source.kind === "hls" && Hls.isSupported()) {
       const initialStartPos = pendingSwitchRef.current && pendingSwitchRef.current.time > 0 ? pendingSwitchRef.current.time : -1;
       const hls = new Hls({
@@ -143,14 +141,7 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
         onFatal(msg, code, codecFailure, refetch);
       };
 
-      hls.on(Hls.Events.MANIFEST_LOADING, (_e, data) => {
-        console.log("[HLS-DEBUG] MANIFEST_LOADING:", data.url?.slice(0, 80));
-      });
-      hls.on(Hls.Events.MANIFEST_LOADED, (_e, data) => {
-        console.log("[HLS-DEBUG] MANIFEST_LOADED:", { levels: data.levels?.length, audio: data.audioTracks?.length });
-      });
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        console.log("[HLS-DEBUG] MANIFEST_PARSED — ready to play");
         networkRetries = 0;
         mediaRetries = 0;
         consecutiveFragFails = 0;
@@ -218,7 +209,6 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
         }
       });
 
-      console.log("[HLS-DEBUG] loadSource:", source.manifestUrl?.slice(0, 80));
       hls.loadSource(source.manifestUrl);
       hls.attachMedia(video);
     } else {
