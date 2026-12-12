@@ -143,7 +143,7 @@ export function rewriteHlsManifest(manifestText: string, upstreamUrl: string, re
     if (l.startsWith("#EXT-X-MEDIA") && /GROUP-ID="[^"]*ad[^"]*"/i.test(l)) continue;
     if (l.startsWith("#EXT-X-STREAM-INF")) {
       expectPlaylistUri = true;
-      out.push(/CODECS=/i.test(l) ? l : l + ',CODECS="avc1.640028,mp4a.40.2"');
+      out.push(l);
       continue;
     }
     if (isKeyOrInitSegment(l)) {

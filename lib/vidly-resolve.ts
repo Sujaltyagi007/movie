@@ -311,7 +311,6 @@ async function fetchProviderCandidate(
   const streams = pickHlsStreams((decoded as SealedPayload).streams);
   if (streams.length === 0) return { status: "empty", providerId };
   const candidate = await buildCandidateFromStreams(providerId, providerLabel, streams, false, signal, res.cookies ?? cookies, true);
-  if (candidate?.hevcOnly) return { status: "empty", providerId };
   return candidate ? { status: "ok", candidate } : { status: "empty", providerId };
 }
 
@@ -389,19 +388,21 @@ export async function resolveManifests(
     }
   }
 
-  if (servers.length === 0 && session.token && allCatalog.length > 0) {
-    const base = getMediaBaseUrl();
-    const topPicks = [...allCatalog].sort((a, b) => (QUALITY_BONUS[b.id] ?? 5) - (QUALITY_BONUS[a.id] ?? 5)).slice(0, 3);
-    const results = await Promise.allSettled(
-      topPicks.map((s) =>
-        fetchProviderCandidate(base, session.pageUrl, kind, tmdbId, session.token!, s.id, s.label ?? s.id, season, episode, undefined, cookies),
-      ),
-    );
-    for (let i = 0; i < results.length; i++) {
-      const r = results[i];
-      if (r.status === "fulfilled" && r.value.status === "ok") {
-        servers.push(...r.value.candidate.servers);
-        break;
+  if (session.token && allCatalog.length > 0) {
+    const resolvedProviders = new Set(servers.map((s) => s.providerId));
+    const unresolved = allCatalog.filter((s) => !resolvedProviders.has(s.id));
+    const topPicks = [...unresolved].sort((a, b) => (QUALITY_BONUS[b.id] ?? 5) - (QUALITY_BONUS[a.id] ?? 5)).slice(0, 3);
+    if (topPicks.length > 0) {
+      const base = getMediaBaseUrl();
+      const results = await Promise.allSettled(
+        topPicks.map((s) =>
+          fetchProviderCandidate(base, session.pageUrl, kind, tmdbId, session.token!, s.id, s.label ?? s.id, season, episode, undefined, cookies),
+        ),
+      );
+      for (const r of results) {
+        if (r.status === "fulfilled" && r.value.status === "ok") {
+          servers.push(...r.value.candidate.servers);
+        }
       }
     }
   }
@@ -436,7 +437,6 @@ export async function resolveProviderManifests(kind: "movie" | "tv", tmdbId: str
       const streams = pickHlsStreams(session.payload?.streams);
       if (streams.length > 0) {
         const built = await buildCandidateFromStreams(providerId, label, streams, true, undefined, session.cookies, true);
-        if (built?.hevcOnly) return { status: "empty", providerId };
         return built ? { status: "ok", candidate: built } : { status: "empty", providerId };
       }
     }
