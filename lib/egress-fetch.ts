@@ -161,17 +161,8 @@ function isCloudflareBlockHtml(text: string): boolean {
   );
 }
 
-function needsEgressChain(urlStr: string): boolean {
-  try {
-    const hostname = new URL(urlStr).hostname.toLowerCase();
-    const mediaCdn = process.env.MEDIA_CDN_HOST?.trim().toLowerCase();
-    if (mediaCdn && (hostname === mediaCdn || hostname.endsWith(`.${mediaCdn}`))) return true;
-    return isEgressHost(urlStr);
-  } catch { return false; }
-}
-
 function buildChain(urlStr: string, options: UpstreamTextOptions): EgressVia[] {
-  if (!needsEgressChain(urlStr)) {
+  if (!isEgressHost(urlStr)) {
     return ['direct'];
   }
 
