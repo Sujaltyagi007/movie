@@ -18,24 +18,34 @@ const codecCache = new Map<string, { codecs: string; at: number }>();
 const CODEC_CACHE_TTL = 300_000;
 const sniffAgent = new Agent({ connections: 4, pipelining: 1, keepAliveTimeout: 10_000, connect: { family: 4, timeout: 5_000 } });
 
-function sniffCodecsFromInit(buf: Uint8Array): string {
-  const s = Buffer.from(buf).toString("latin1");
+function sniffCodecsFromInit(buf: Buffer): string | null {
+  const s = buf.toString("latin1");
+  const h = (n: number) => n.toString(16).padStart(2, "0");
+
   let v: string | null = null;
-  let a: string | null = null;
-  const avcC = s.indexOf("avcC");
-  if (avcC !== -1) {
-    const [p, c, l] = [buf[avcC + 4], buf[avcC + 5], buf[avcC + 6]];
-    v = "avc1." + [p, c, l].map((n) => n.toString(16).padStart(2, "0")).join("");
+  const stsd = s.indexOf("stsd");
+  if (stsd >= 0 && stsd + 20 <= buf.length) {
+    const fourcc = s.slice(stsd + 16, stsd + 20);
+
+    if (fourcc === "avc1" || fourcc === "avc3") {
+      const avcC = s.indexOf("avcC");
+      if (avcC >= 0 && avcC + 7 < buf.length) {
+        v = `${fourcc}.${h(buf[avcC + 5])}${h(buf[avcC + 6])}${h(buf[avcC + 7])}`;
+      }
+    } else if (fourcc === "hvc1" || fourcc === "hev1") {
+      const hvcC = s.indexOf("hvcC");
+      if (hvcC >= 0 && hvcC + 17 < buf.length) {
+        const p = hvcC + 5;
+        const profileIdc = buf[p + 1] & 0x1f;
+        const compat = buf.readUInt32BE(p + 2);
+        const level = buf[p + 12];
+        v = `${fourcc}.${profileIdc}.${compat.toString(16).replace(/^0+/, "") || "0"}.L${level}`;
+      }
+    }
   }
-  const hvcC = s.indexOf("hvcC");
-  if (!v && hvcC !== -1) {
-    const general = buf[hvcC + 5];
-    const profileCompat = (buf[hvcC + 6] << 24) | (buf[hvcC + 7] << 16) | (buf[hvcC + 8] << 8) | buf[hvcC + 9];
-    const level = buf[hvcC + 16];
-    const tierFlag = (general >> 5) & 1;
-    v = `hev1.${general & 0x1f}.${profileCompat.toString(16)}.${tierFlag ? "H" : "L"}${level}`;
-  }
-  if (s.includes("mp4a")) a = "mp4a.40.2";
+
+  const a = s.includes("mp4a") ? "mp4a.40.2" : null;
+  if (!v && !a) return null;
   return [v, a].filter(Boolean).join(",");
 }
 
@@ -78,7 +88,7 @@ async function sniffCodecsForMaster(masterText: string, masterUrl: string, refer
     const initUrl = new URL(mapMatch[1], varRes.url || variantUrl).toString();
     const initRes = await undiciFetch(initUrl, { dispatcher: sniffAgent, headers, redirect: "follow", signal: probeSignal });
     if (!initRes.ok) return null;
-    const buf = new Uint8Array(await initRes.arrayBuffer());
+    const buf = Buffer.from(await initRes.arrayBuffer());
 
     const codecs = sniffCodecsFromInit(buf);
     if (codecs) codecCache.set(masterUrl, { codecs, at: Date.now() });

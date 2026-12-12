@@ -69,7 +69,7 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
       const initialStartPos = pendingSwitchRef.current && pendingSwitchRef.current.time > 0 ? pendingSwitchRef.current.time : -1;
       const hls = new Hls({
         enableWorker: true, lowLatencyMode: false, startPosition: initialStartPos,
-        startFragPrefetch: true, capLevelToPlayerSize: true, maxBufferLength: 45,
+        startFragPrefetch: true, capLevelToPlayerSize: true, maxBufferLength: 30,
         maxMaxBufferLength: 150, backBufferLength: 30, maxBufferHole: 0.5,
         nudgeOffset: 0.2, nudgeMaxRetry: 5, abrMaxWithRealBitrate: true,
         abrBandWidthFactor: 0.85, abrBandWidthUpFactor: 0.8, abrEwmaDefaultEstimate: 800_000,
@@ -142,6 +142,16 @@ export function useHlsSource({ videoRef, source, retryKey, pendingSwitchRef, onR
       };
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        const playable = hls.levels.filter(
+          (l) => !l.codecSet || MediaSource.isTypeSupported(`video/mp4;codecs="${l.codecSet}"`),
+        );
+        if (playable.length === 0) {
+          triggerFatal("This stream uses a codec your browser cannot play.", undefined, true);
+          return;
+        }
+        if (playable.length < hls.levels.length) {
+          hls.loadLevel = hls.levels.indexOf(playable[0]);
+        }
         networkRetries = 0;
         mediaRetries = 0;
         consecutiveFragFails = 0;
