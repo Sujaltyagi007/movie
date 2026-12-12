@@ -7,8 +7,12 @@
 const SEAL_KEY = "vY7#qL2!mZ9@wK4$";
 
 export function decryptSealedPayload(payload: string): unknown {
-  const trimmed = payload.trim();
-  if (!trimmed.startsWith("v1.")) return null;
+  let trimmed = payload.trim();
+  if (!trimmed.startsWith("v1.")) {
+    const m = trimmed.match(/v1\.[A-Za-z0-9_-]{20,}/);
+    if (!m) return null;
+    trimmed = m[0];
+  }
 
   try {
     const b64 = trimmed.slice(3).replace(/-/g, "+").replace(/_/g, "/");

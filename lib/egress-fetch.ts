@@ -167,8 +167,7 @@ function buildChain(urlStr: string, options: UpstreamTextOptions): EgressVia[] {
   }
 
   const candidates: EgressVia[] = [];
-  // r.jina.ai renders HTML documents; it blocks/corrupts /api/sources and manifests.
-  if (isJinaEnabled() && !options.isApi) candidates.push('jina');
+  if (isJinaEnabled()) candidates.push('jina');
   if (process.env.RELAY_URL?.trim()) candidates.push('relay');
   if (getProxyUrls().length > 0) candidates.push('proxy');
 

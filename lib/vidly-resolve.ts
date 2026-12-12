@@ -389,6 +389,23 @@ export async function resolveManifests(
     }
   }
 
+  if (servers.length === 0 && session.token && allCatalog.length > 0) {
+    const base = getMediaBaseUrl();
+    const topPicks = [...allCatalog].sort((a, b) => (QUALITY_BONUS[b.id] ?? 5) - (QUALITY_BONUS[a.id] ?? 5)).slice(0, 3);
+    const results = await Promise.allSettled(
+      topPicks.map((s) =>
+        fetchProviderCandidate(base, session.pageUrl, kind, tmdbId, session.token!, s.id, s.label ?? s.id, season, episode, undefined, cookies),
+      ),
+    );
+    for (let i = 0; i < results.length; i++) {
+      const r = results[i];
+      if (r.status === "fulfilled" && r.value.status === "ok") {
+        servers.push(...r.value.candidate.servers);
+        break;
+      }
+    }
+  }
+
   const resolvedIds = new Set(servers.map((s) => s.id));
   for (const s of allCatalog) {
     if (resolvedIds.has(s.id)) continue;
