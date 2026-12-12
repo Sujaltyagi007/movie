@@ -4,7 +4,7 @@ import { AlertCircle } from "lucide-react";
 import { getMovie, getTv } from "@/lib/tmdb";
 import { BackLink } from "@/components/detail";
 import type { StreamSource } from "@/lib/streams";
-import { resolveManifests } from "@/lib/vidly-resolve";
+import { resolveManifests, getResolveContext } from "@/lib/vidly-resolve";
 import { WatchPlayer } from "@/components/watch-player";
 import { buildProxyUrl, getMediaReferer } from "@/lib/hls-proxy";
 import { PlayerPlaceholder } from "@/components/player-placeholder";
@@ -43,7 +43,7 @@ async function Watch({ params, searchParams }: Params) {
   const mediaKind = kind === "tv" ? "tv" : "movie";
   const season = mediaKind === "tv" && typeof sp.season === "string" ? Number(sp.season) || 1 : mediaKind === "tv" ? 1 : undefined;
   const episode = mediaKind === "tv" && typeof sp.episode === "string" ? Number(sp.episode) || 1 : mediaKind === "tv" ? 1 : undefined;
-  const [details, resolvedServers] = await Promise.all([(mediaKind === "tv" ? getTv(id) : getMovie(id)).catch(() => null), resolveManifests(mediaKind, id, season, episode)]);
+  const [details, resolvedServers, resolveCtx] = await Promise.all([(mediaKind === "tv" ? getTv(id) : getMovie(id)).catch(() => null), resolveManifests(mediaKind, id, season, episode), getResolveContext(mediaKind, id, season, episode)]);
   const title = details?.title ?? "Title";
   const label = mediaKind === "tv" && season !== undefined && episode !== undefined ? `S${season} · E${episode}` : null;
   const backHref = `/${mediaKind}/${id}`;
@@ -73,27 +73,15 @@ async function Watch({ params, searchParams }: Params) {
       <BackLink href={backHref} label={title} />
       <div className="mt-3 mb-3 flex flex-wrap items-center justify-between gap-2 sm:mt-4 sm:mb-4">
         <h1 className="text-xl font-medium tracking-tight sm:text-3xl">
-          {title}
-          {label && (
-            <span className="ml-2 inline-block rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium text-muted align-middle sm:text-sm">
-              {label}
-            </span>
-          )}
+          {title}  {label && (<span className="ml-2 inline-block rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium text-muted align-middle sm:text-sm"> {label} </span>)}
         </h1>
       </div>
 
       {servers.length > 0 ? (
-        <WatchPlayer
-          key={label ? `${mediaKind}:${id}:${label}` : `${mediaKind}:${id}`}
-          servers={servers}
-          mediaKind={mediaKind}
-          tmdbId={id}
-          season={season}
-          episode={episode}
-          mediaKey={label ? `${mediaKind}:${id}:${label}` : `${mediaKind}:${id}`}
-          title={label ? `${title} · ${label}` : title}
-          prevEpisode={prevEpisode}
-          nextEpisode={nextEpisode}
+        <WatchPlayer key={label ? `${mediaKind}:${id}:${label}` : `${mediaKind}:${id}`} servers={servers}
+          mediaKind={mediaKind} tmdbId={id} season={season} episode={episode} mediaKey={label ? `${mediaKind}:${id}:${label}` : `${mediaKind}:${id}`}
+          title={label ? `${title} · ${label}` : title} prevEpisode={prevEpisode} nextEpisode={nextEpisode}
+          resolveToken={resolveCtx?.token} resolveBase={resolveCtx?.upstreamBase}
         />
       ) : (
         <div className="grid aspect-video w-full place-items-center rounded-2xl bg-night p-6 text-center text-white shadow-card sm:rounded-[28px]">

@@ -11,7 +11,7 @@ import { useHlsSource, type PendingSwitch } from "./use-hls-source";
 
 const FRESH_URL_TTL_MS = 45_000;
 
-export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season, episode, mediaKey, title, prevEpisode, nextEpisode }: { readonly servers: readonly StreamSource[]; readonly mediaKind?: "movie" | "tv"; readonly tmdbId?: string; readonly season?: number; readonly episode?: number; readonly mediaKey?: string; readonly title?: string; readonly prevEpisode?: EpisodeLink | null; readonly nextEpisode?: EpisodeLink | null; }) {
+export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season, episode, mediaKey, title, prevEpisode, nextEpisode, resolveToken, resolveBase }: { readonly servers: readonly StreamSource[]; readonly mediaKind?: "movie" | "tv"; readonly tmdbId?: string; readonly season?: number; readonly episode?: number; readonly mediaKey?: string; readonly title?: string; readonly prevEpisode?: EpisodeLink | null; readonly nextEpisode?: EpisodeLink | null; readonly resolveToken?: string; readonly resolveBase?: string; }) {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -70,31 +70,57 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
         qs.set("season", String(season ?? 1));
         qs.set("episode", String(episode ?? 1));
       }
-      const res = await fetch(`/api/watch-source?${qs.toString()}`, { cache: "no-store", signal });
+
+      // 1) Try browser-side fetch to upstream, then POST sealed body for decrypt
+      if (resolveToken && resolveBase) {
+        try {
+          const srcQs = new URLSearchParams({ kind: mediaKind, provider: providerId, t: resolveToken, tmdb: tmdbId });
+          if (mediaKind === "tv") { srcQs.set("s", String(season ?? 1)); srcQs.set("e", String(episode ?? 1)); }
+          const upstream = await fetch(`${resolveBase}/api/sources?${srcQs.toString()}`, { credentials: "omit", signal });
+          if (upstream.ok) {
+            const sealedBody = await upstream.text();
+            if (sealedBody.length > 0) {
+              const decRes = await fetch(`/api/resolve?provider=${providerId}`, { method: "POST", body: sealedBody, signal });
+              if (decRes.ok) {
+                const data = (await decRes.json()) as { servers?: readonly StreamSource[] };
+                const valid = Array.isArray(data.servers) ? data.servers.filter((s) => Boolean(s.manifestUrl)) : [];
+                if (valid.length > 0) {
+                  const stamp = performance.now();
+                  for (const item of valid) { clientStampRef.current.set(item.id, stamp) }
+                  return valid;
+                }
+              }
+            }
+          }
+        } catch { /* CORS or network error — fall through to server */ }
+      }
+
+      // 2) Server-side fallback via /api/resolve (Jina text-format)
+      const res = await fetch(`/api/resolve?${qs.toString()}`, { cache: "no-store", signal });
       if (!res.ok) return [];
       const data = (await res.json()) as { readonly servers?: readonly StreamSource[] };
       const valid = Array.isArray(data.servers) ? data.servers.filter((s) => Boolean(s.manifestUrl)) : [];
       const stamp = performance.now();
       for (const item of valid) { clientStampRef.current.set(item.id, stamp) }
       return valid;
-    }, [episode, mediaKind, season, tmdbId]
+    }, [episode, mediaKind, resolveBase, resolveToken, season, tmdbId]
   );
 
   const racePlayedRef = useRef(false);
 
+  // Only auto-resolve when SSR returned zero playable servers
   useEffect(() => {
     if (!mediaKind || !tmdbId) return;
+    const hasPlayable = initialServers.some((s) => Boolean(s.manifestUrl));
+    if (hasPlayable) return;
+
     const lazy = initialServers.filter((s) => !s.manifestUrl);
     if (lazy.length === 0) return;
 
-    const hasPlayable = initialServers.some((s) => Boolean(s.manifestUrl));
     racePlayedRef.current = false;
     const controller = new AbortController();
-
-    if (!hasPlayable) {
-      switchAbortRef.current = controller;
-      controls.setBuffering(true);
-    }
+    switchAbortRef.current = controller;
+    controls.setBuffering(true);
 
     let pending = 0;
     const seen = new Set<string>();
@@ -105,47 +131,42 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
       seen.add(prov);
       pending++;
 
-      fetchFreshProvider(prov, controller.signal)
-        .then((fresh) => {
-          if (controller.signal.aborted || fresh.length === 0) return;
-          for (const item of fresh) {
-            liveRefreshedIdsRef.current.add(item.id);
-            failedIdsRef.current.delete(item.id);
+      fetchFreshProvider(prov, controller.signal).then((fresh) => {
+        if (controller.signal.aborted || fresh.length === 0) return;
+        for (const item of fresh) {
+          liveRefreshedIdsRef.current.add(item.id);
+          failedIdsRef.current.delete(item.id);
+        }
+        setServerList((prev) => {
+          const next: StreamSource[] = [];
+          let replaced = false;
+          for (const item of prev) {
+            const p = item.providerId ?? item.id.split("-")[0];
+            if (p === prov) {
+              if (!replaced) { next.push(...fresh); replaced = true; }
+            } else next.push(item);
           }
-          setServerList((prev) => {
-            const next: StreamSource[] = [];
-            let replaced = false;
-            for (const item of prev) {
-              const p = item.providerId ?? item.id.split("-")[0];
-              if (p === prov) {
-                if (!replaced) { next.push(...fresh); replaced = true; }
-              } else next.push(item);
-            }
-            return replaced ? next : [...prev, ...fresh];
-          });
-
-          if (!hasPlayable && !racePlayedRef.current) {
-            racePlayedRef.current = true;
-            setActiveServerId(fresh[0].id);
-            setErrorReason(null);
-            controls.setFatalError(false);
-            setLoadedSource(fresh[0]);
-            controls.setBuffering(false);
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          pending--;
-          if (pending === 0 && !hasPlayable && !racePlayedRef.current && !controller.signal.aborted) {
-            controls.setBuffering(false);
-            setErrorReason("No working stream is currently available for this title.");
-            controls.setFatalError(true);
-          }
+          return replaced ? next : [...prev, ...fresh];
         });
-    }
 
+        if (!racePlayedRef.current) {
+          racePlayedRef.current = true;
+          setActiveServerId(fresh[0].id);
+          setErrorReason(null);
+          controls.setFatalError(false);
+          setLoadedSource(fresh[0]);
+          controls.setBuffering(false);
+        }
+      }).catch(() => { }).finally(() => {
+        pending--;
+        if (pending === 0 && !racePlayedRef.current && !controller.signal.aborted) {
+          controls.setBuffering(false);
+          setErrorReason("No working stream is currently available for this title.");
+          controls.setFatalError(true);
+        }
+      });
+    }
     return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaKind, tmdbId]);
 
   const activateServer = useCallback(

@@ -472,6 +472,24 @@ export async function resolveProviderManifests(kind: "movie" | "tv", tmdbId: str
   return [];
 }
 
+export type ResolveContext = {
+  readonly token: string;
+  readonly upstreamBase: string;
+  readonly cookie?: string;
+};
+
+export async function getResolveContext(
+  kind: "movie" | "tv",
+  tmdbId: string,
+  season?: number,
+  episode?: number,
+): Promise<ResolveContext | null> {
+  const key = buildMediaKey(kind, tmdbId, season, episode);
+  const session = await loadPageSession(key);
+  if (!session?.token) return null;
+  return { token: session.token, upstreamBase: getMediaBaseUrl(), cookie: session.cookies };
+}
+
 export async function resolveManifest(kind: "movie" | "tv", tmdbId: string, season?: number, episode?: number): Promise<string | null> {
   const servers = await resolveManifests(kind, tmdbId, season, episode);
   return servers.find((s) => s.url.length > 0)?.url ?? null;

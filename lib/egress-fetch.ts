@@ -268,26 +268,32 @@ export function cookieHeaderFrom(setCookies: string[]): string {
     .join('; ');
 }
 
-async function fetchViaJina(input: string, signal: AbortSignal): Promise<UpstreamTextResult | null> {
+async function fetchViaJina(input: string, signal: AbortSignal, isApi?: boolean): Promise<UpstreamTextResult | null> {
   const jinaUrl = `https://r.jina.ai/${input}`;
+  const returnFormat = isApi ? 'text' : 'html';
   const res = await undiciFetch(jinaUrl, {
     method: 'GET',
     dispatcher: getDirectAgent(),
     headers: {
-      'x-return-format': 'html',
+      'x-return-format': returnFormat,
       'x-no-cache': 'true',
-      accept: 'text/html',
+      accept: isApi ? 'text/plain' : 'text/html',
     },
     redirect: 'follow',
     signal,
   });
 
-  const text = await res.text();
+  let text = await res.text();
   if (isCloudflareBlockHtml(text)) {
     return { ok: false, status: 403, finalUrl: input, via: 'jina' };
   }
   if (!res.ok) {
     return { ok: false, status: res.status, finalUrl: input, via: 'jina' };
+  }
+
+  if (isApi) {
+    const bodyStart = text.search(/[{["v]/);
+    if (bodyStart > 0) text = text.slice(bodyStart);
   }
 
   return {
@@ -373,7 +379,7 @@ async function attemptVia(
   signal: AbortSignal
 ): Promise<UpstreamTextResult | null> {
   if (via === 'jina') {
-    return fetchViaJina(input, signal);
+    return fetchViaJina(input, signal, options.isApi);
   }
   if (via === 'relay') {
     return fetchViaRelay(input, signal);
