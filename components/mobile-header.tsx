@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { Loader } from "@/components/loader";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, Bookmark, Search, X } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import { activeNavKey, NAV_ITEMS, PendingDot } from "@/components/nav-links";
 
 export function MobileHeaderView() {
@@ -102,34 +102,17 @@ export function MobileHeader() {
       </header>
 
       <div aria-hidden={!searchOpen} onClick={closeSearch} className={`fixed inset-0 z-40 bg-black/40 backdrop-blur-xs transition-opacity duration-300 md:hidden ${searchOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`} />
-
-      <div aria-hidden={!searchOpen} className={`fixed inset-x-0 top-0 z-50 border-b border-ink/15 bg-paper/95 px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-4 shadow-xl backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:hidden ${searchOpen ? "pointer-events-auto translate-y-0 opacity-100" : "pointer-events-none -translate-y-full opacity-0"}`}
-      >
+      <div aria-hidden={!searchOpen} className={`fixed inset-x-0 top-0 z-50 border-b border-ink/15 bg-paper/95 px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-4 shadow-xl backdrop-blur-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:hidden ${searchOpen ? "pointer-events-auto translate-y-0 opacity-100" : "pointer-events-none -translate-y-full opacity-0"}`}  >
         <div className="mb-2.5 flex items-center justify-between">
           <span className="text-xs font-semibold tracking-wider text-muted uppercase">Search</span>
-          <button
-            type="button"
-            tabIndex={searchOpen ? 0 : -1}
-            onClick={closeSearch}
-            className="rounded-full px-2.5 py-1 text-xs font-medium text-muted transition hover:bg-ink/8 hover:text-ink"
-          >
-            Cancel
-          </button>
+          <button type="button" tabIndex={searchOpen ? 0 : -1} onClick={closeSearch} className="rounded-full px-2.5 py-1 text-xs font-medium text-muted transition hover:bg-ink/8 hover:text-ink">Cancel</button>
         </div>
-
         <form role="search" onSubmit={(e) => { e.preventDefault(); submitSearch(); }} className="flex items-center gap-2.5"  >
           <div className="flex h-12 flex-1 items-center gap-2.5 rounded-2xl border border-ink/15 bg-paper px-3.5 shadow-sm focus-within:border-ink/40">
             {pending ? (<Loader size="sm" label="Searching" className="shrink-0" />) : (<Search className="size-4.5 shrink-0 text-muted" strokeWidth={1.9} />)}
-            <input ref={inputRef} type="search" tabIndex={searchOpen ? 0 : -1} value={query} onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Escape") closeSearch() }}
-              placeholder="Search movies, TV shows, actors…" autoComplete="off" enterKeyHint="search"
-              className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
-            />
+            <input ref={inputRef} type="search" tabIndex={searchOpen ? 0 : -1} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") closeSearch() }} placeholder="Search movies, TV shows, actors…" autoComplete="off" enterKeyHint="search" className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden" />
             {query && (
-              <button type="button" tabIndex={searchOpen ? 0 : -1} onClick={() => {
-                setQuery("");
-                inputRef.current?.focus();
-              }} aria-label="Clear search" className="grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/10 hover:text-ink"  >
+              <button type="button" tabIndex={searchOpen ? 0 : -1} onClick={() => { setQuery(""); inputRef.current?.focus(); }} aria-label="Clear search" className="grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-ink/10 hover:text-ink"  >
                 <X className="size-4" />
               </button>
             )}

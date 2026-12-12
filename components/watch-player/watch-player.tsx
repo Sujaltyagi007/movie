@@ -87,10 +87,14 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
     const lazy = initialServers.filter((s) => !s.manifestUrl);
     if (lazy.length === 0) return;
 
+    const hasPlayable = initialServers.some((s) => Boolean(s.manifestUrl));
     racePlayedRef.current = false;
     const controller = new AbortController();
-    switchAbortRef.current = controller;
-    controls.setBuffering(true);
+
+    if (!hasPlayable) {
+      switchAbortRef.current = controller;
+      controls.setBuffering(true);
+    }
 
     let pending = 0;
     const seen = new Set<string>();
@@ -120,7 +124,7 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
             return replaced ? next : [...prev, ...fresh];
           });
 
-          if (!racePlayedRef.current) {
+          if (!hasPlayable && !racePlayedRef.current) {
             racePlayedRef.current = true;
             setActiveServerId(fresh[0].id);
             setErrorReason(null);
@@ -132,7 +136,7 @@ export function WatchPlayer({ servers: initialServers, mediaKind, tmdbId, season
         .catch(() => {})
         .finally(() => {
           pending--;
-          if (pending === 0 && !racePlayedRef.current && !controller.signal.aborted) {
+          if (pending === 0 && !hasPlayable && !racePlayedRef.current && !controller.signal.aborted) {
             controls.setBuffering(false);
             setErrorReason("No working stream is currently available for this title.");
             controls.setFatalError(true);

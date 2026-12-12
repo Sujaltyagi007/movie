@@ -23,7 +23,6 @@ export function TvEpisodePlay({ id, title, seasons, trailerKey, trailers, media 
   const activeSeason = availableSeasons.find((s) => s.number === season) ?? availableSeasons[0];
   const episodeCount = Math.max(activeSeason.episodes, 1);
   const safeEpisode = Math.min(episode, episodeCount);
-
   const selectClass = "rounded-full bg-white/12 px-3.5 py-2 text-sm font-medium text-white ring-1 ring-white/20 backdrop-blur transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white";
 
   return (

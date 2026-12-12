@@ -356,23 +356,42 @@ export async function resolveManifests(
   const session = await loadPageSession(key);
   if (!session) return [];
 
-  const { payload } = session;
+  const { payload, cookies, html } = session;
   const initialProvider = payload?.provider?.id ?? "";
   const initialLabel = payload?.provider?.label ?? "Edge";
+  const initialStreams = pickHlsStreams(payload?.streams);
   const allCatalog = (payload?.servers ?? []).filter((s) => !HEVC_ONLY_PROVIDERS.has(s.id));
-  const catalogIds = new Set(allCatalog.map((s) => s.id));
 
   const servers: ResolvedServer[] = [];
 
-  if (initialProvider && !catalogIds.has(initialProvider) && !HEVC_ONLY_PROVIDERS.has(initialProvider)) {
+  if (initialStreams.length > 0 && !HEVC_ONLY_PROVIDERS.has(initialProvider)) {
+    const id = initialProvider || "edge";
     servers.push({
-      id: initialProvider, providerId: initialProvider,
-      label: formatCatalogLabel(initialProvider, initialLabel),
-      url: "", resolvedAt: 0,
+      id, providerId: id,
+      label: formatCatalogLabel(id, initialLabel),
+      url: initialStreams[0].url,
+      cookie: cookies,
+      resolvedAt: Date.now(),
     });
   }
 
+  if (servers.length === 0) {
+    const fallbackUrl = extractManifestUrl(html);
+    if (fallbackUrl) {
+      const id = initialProvider || "edge";
+      servers.push({
+        id, providerId: id,
+        label: formatCatalogLabel(id, initialLabel),
+        url: fallbackUrl,
+        cookie: cookies,
+        resolvedAt: Date.now(),
+      });
+    }
+  }
+
+  const resolvedIds = new Set(servers.map((s) => s.id));
   for (const s of allCatalog) {
+    if (resolvedIds.has(s.id)) continue;
     servers.push({
       id: s.id, providerId: s.id,
       label: formatCatalogLabel(s.id, s.label, s.tag),

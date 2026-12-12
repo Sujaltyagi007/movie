@@ -7,9 +7,7 @@ export function MoviePlayerStatus({ failed, buffering, playing, hasStarted, titl
       <div className="absolute inset-0 flex flex-col items-center justify-center bg-night/90 p-6 text-center">
         <AlertCircle className="size-9 text-amber-400" strokeWidth={1.75} />
         <p className="mt-3 text-sm font-medium sm:text-base">Stream couldn&apos;t load right now</p>
-        <p className="mt-1 max-w-sm text-xs text-white/70 sm:text-sm">
-          Every source for this title failed. It may be offline, or its format isn&apos;t supported by this browser.
-        </p>
+        <p className="mt-1 max-w-sm text-xs text-white/70 sm:text-sm"> Every source for this title failed. It may be offline, or its format isn&apos;t supported by this browser. </p>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
           <button type="button" onClick={onRetry} className="rounded-full bg-white px-4 py-2 text-xs font-medium text-night transition hover:bg-white/90 sm:text-sm">
             Try again

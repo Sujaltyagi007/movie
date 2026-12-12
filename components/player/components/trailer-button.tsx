@@ -17,8 +17,7 @@ const isTouchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
 const embedUrl = (key: string, language = "") => `${(process.env.NEXT_PUBLIC_YOUTUBE_EMBED_BASE || "").replace(/\/+$/, "")}/${key}?autoplay=1&rel=0&modestbranding=1&playsinline=1${language ? `&hl=${language}` : ""}`;
 
-const toVersions = (trailers: Trailer[]): VideoVersion[] =>
-  trailers.map((t) => ({ id: t.language || "original", language: t.language, src: embedUrl(t.key, t.language) }));
+const toVersions = (trailers: Trailer[]): VideoVersion[] => trailers.map((t) => ({ id: t.language || "original", language: t.language, src: embedUrl(t.key, t.language) }));
 
 export function TrailerButton({ videoKey, trailers, title, variant = "primary", className = "" }: { videoKey: string; trailers?: Trailer[]; title: string; variant?: keyof typeof VARIANTS; className?: string; }) {
   const [open, setOpen] = useState(false);
@@ -78,7 +77,7 @@ export function TrailerButton({ videoKey, trailers, title, variant = "primary", 
 
   return (
     <Fragment>
-      <button type="button" onClick={openPlayer} className={`group inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition ${VARIANTS[variant]} ${className}`}      >
+      <button type="button" onClick={openPlayer} className={`group inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition ${VARIANTS[variant]} ${className}`} >
         <Play className="icon-pop size-4 fill-current" /> Watch trailer
         {versions.length > 1 && (
           <span className="inline-flex items-center gap-1 rounded-full bg-current/10 px-2 py-0.5 text-[11px] font-medium" title={`Trailer available in ${versions.length} languages`}>
@@ -87,12 +86,11 @@ export function TrailerButton({ videoKey, trailers, title, variant = "primary", 
         )}
       </button>
 
-      <dialog ref={dialogRef} aria-label={`${title} trailer`} onClose={() => (open ? closePlayer() : undefined)} onClick={(e) => { if (e.target === e.currentTarget) closePlayer(); }}
-        className={[
-          "overflow-visible bg-transparent p-0 text-white backdrop:bg-night/85 backdrop:backdrop-blur-sm",
-          "m-auto w-[min(1100px,94vw,calc((100dvh-9rem)*16/9))]",
-          "touch:m-0 touch:h-dvh touch:max-h-none touch:w-dvw touch:max-w-none touch:overflow-hidden touch:bg-black touch:backdrop:bg-black",
-        ].join(" ")}
+      <dialog ref={dialogRef} aria-label={`${title} trailer`} onClose={() => (open ? closePlayer() : undefined)} onClick={(e) => { if (e.target === e.currentTarget) closePlayer(); }} className={[
+        "overflow-visible bg-transparent p-0 text-white backdrop:bg-night/85 backdrop:backdrop-blur-sm",
+        "m-auto w-[min(1100px,94vw,calc((100dvh-9rem)*16/9))]",
+        "touch:m-0 touch:h-dvh touch:max-h-none touch:w-dvw touch:max-w-none touch:overflow-hidden touch:bg-black touch:backdrop:bg-black",
+      ].join(" ")}
       >
         {open && (
           <div className="animate-rise touch:relative touch:grid touch:size-full touch:animate-none touch:place-items-center">
