@@ -161,8 +161,17 @@ function isCloudflareBlockHtml(text: string): boolean {
   );
 }
 
+function needsEgressChain(urlStr: string): boolean {
+  try {
+    const hostname = new URL(urlStr).hostname.toLowerCase();
+    const mediaCdn = process.env.MEDIA_CDN_HOST?.trim().toLowerCase();
+    if (mediaCdn && (hostname === mediaCdn || hostname.endsWith(`.${mediaCdn}`))) return true;
+    return isEgressHost(urlStr);
+  } catch { return false; }
+}
+
 function buildChain(urlStr: string, options: UpstreamTextOptions): EgressVia[] {
-  if (!isEgressHost(urlStr) || options.isManifest) {
+  if (!needsEgressChain(urlStr)) {
     return ['direct'];
   }
 
@@ -292,7 +301,7 @@ async function fetchViaJina(input: string, signal: AbortSignal, isApi?: boolean)
   }
 
   if (isApi) {
-    const bodyStart = text.search(/[{["v]/);
+    const bodyStart = text.search(/[{["v#]/);
     if (bodyStart > 0) text = text.slice(bodyStart);
   }
 
@@ -379,7 +388,7 @@ async function attemptVia(
   signal: AbortSignal
 ): Promise<UpstreamTextResult | null> {
   if (via === 'jina') {
-    return fetchViaJina(input, signal, options.isApi);
+    return fetchViaJina(input, signal, options.isApi || options.isManifest);
   }
   if (via === 'relay') {
     return fetchViaRelay(input, signal);
