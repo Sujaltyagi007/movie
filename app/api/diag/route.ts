@@ -152,7 +152,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (firstManifestUrl) {
     const cdnStart = Date.now();
     try {
-      const cdnRes = await fetchUpstreamText(firstManifestUrl, getMediaReferer(), 10_000, req.signal, { isManifest: true });
+      const cdnRes = await fetchUpstreamText(firstManifestUrl, getMediaReferer(), 10_000, req.signal, { isManifest: true, skipCache: true });
       const bodyPreview = cdnRes?.text?.slice(0, 300) ?? null;
       const isValidM3u8 = cdnRes?.text?.includes("#EXTM3U") ?? false;
       stages.push({
