@@ -153,8 +153,10 @@ export async function GET(req: NextRequest): Promise<Response> {
     const cdnStart = Date.now();
     try {
       const cdnRes = await fetchUpstreamText(firstManifestUrl, getMediaReferer(), 10_000, req.signal, { isManifest: true, skipCache: true });
-      const bodyPreview = cdnRes?.text?.slice(0, 300) ?? null;
       const isValidM3u8 = cdnRes?.text?.includes("#EXTM3U") ?? false;
+      const hasHevc = cdnRes?.text ? (cdnRes.text.includes("hev1.") || cdnRes.text.includes("hvc1.")) : false;
+      const hasAvc = cdnRes?.text?.includes("avc1.") ?? false;
+      const streamInfCount = (cdnRes?.text?.match(/#EXT-X-STREAM-INF/g) ?? []).length;
       stages.push({
         stage: "cdn_manifest_fetch",
         ok: !!cdnRes && isValidM3u8,
@@ -165,7 +167,11 @@ export async function GET(req: NextRequest): Promise<Response> {
           fetched: !!cdnRes,
           bodyLen: cdnRes?.text?.length ?? 0,
           isValidM3u8,
-          bodyPreview: bodyPreview ?? "null",
+          streamInfCount,
+          hasHevc,
+          hasAvc,
+          hevcOnly: hasHevc && !hasAvc,
+          fullManifest: cdnRes?.text ?? "null",
         },
       });
     } catch (err) {
