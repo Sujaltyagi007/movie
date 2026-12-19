@@ -46,7 +46,7 @@ async function handleGet(req: NextRequest): Promise<Response> {
     "Sec-Fetch-Dest": "empty",
   };
   const range = req.headers.get("range");
-  if (range) headers.Range = range;
+  if (range && range.length > 0) headers.Range = range;
   if (tok.c) headers.Cookie = tok.c;
 
   let up: Awaited<ReturnType<typeof undiciFetch>> | null = null;

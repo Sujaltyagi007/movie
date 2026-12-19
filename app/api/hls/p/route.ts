@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { fetch as undiciFetch, Agent } from "undici";
-import { fetchUpstreamText, getMediaReferer, rewriteHlsManifest, verifyHlsToken, PROXY_CHROME_UA, PROXY_CLIENT_HINTS, type HlsTokenPayload } from "@/lib/hls-proxy";
+import { getMediaReferer, rewriteHlsManifest, verifyHlsToken, PROXY_CHROME_UA, PROXY_CLIENT_HINTS, type HlsTokenPayload } from "@/lib/hls-proxy";
 
 export const maxDuration = 300;
 
@@ -104,6 +104,8 @@ function injectCodecsOnStreamInf(manifestText: string, codecs: string): string {
   );
 }
 
+const manifestAgent = new Agent({ connections: 8, pipelining: 1, keepAliveTimeout: 15_000, connect: { family: 4, timeout: 5_000 } });
+
 export async function GET(req: NextRequest) {
   const t = req.nextUrl.searchParams.get("t");
   if (!t) return new Response("missing token", { status: 400 });
@@ -112,8 +114,26 @@ export async function GET(req: NextRequest) {
   catch { return new Response("bad token", { status: 401 }); }
   if (!isHostAllowed(tok.u)) { return new Response("host not allowed", { status: 403 }) }
   const referer = tok.r || getMediaReferer();
-  const upstream = await fetchUpstreamText(tok.u, referer, 15_000, req.signal, { isManifest: true, cookie: tok.c });
-  if (!upstream) return new Response("upstream unavailable", { status: 502 });
+  const origin = new URL(referer).origin;
+  const headers: Record<string, string> = {
+    "User-Agent": PROXY_CHROME_UA, ...PROXY_CLIENT_HINTS,
+    Referer: referer, Origin: origin,
+    Accept: "*/*", "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty",
+    ...(tok.c ? { Cookie: tok.c } : {}),
+  };
+  const probeSignal = AbortSignal.any([AbortSignal.timeout(15_000), req.signal]);
+  let res: Awaited<ReturnType<typeof undiciFetch>>;
+  try {
+    res = await undiciFetch(tok.u, { dispatcher: manifestAgent, headers, redirect: "follow", signal: probeSignal });
+  } catch (err) {
+    console.error("[HLS/p] manifest fetch error:", err instanceof Error ? err.message : err);
+    return new Response("upstream unavailable", { status: 502 });
+  }
+  if (!res.ok) {
+    console.error("[HLS/p] manifest fetch", res.status, tok.u.slice(0, 100));
+    return new Response(`upstream ${res.status}`, { status: 502 });
+  }
+  const upstream = { text: await res.text(), finalUrl: (res.url || tok.u), cookies: tok.c };
 
   let text = upstream.text;
   const isMaster = text.includes("#EXT-X-STREAM-INF");
