@@ -4,10 +4,10 @@ import { AlertCircle } from "lucide-react";
 import { getMovie, getTv } from "@/lib/tmdb";
 import { BackLink } from "@/components/detail";
 import type { StreamSource } from "@/lib/streams";
-import { resolveManifests, getResolveContext } from "@/lib/vidly-resolve";
 import { WatchPlayer } from "@/components/watch-player";
 import { buildProxyUrl, getMediaReferer } from "@/lib/hls-proxy";
 import { PlayerPlaceholder } from "@/components/player-placeholder";
+import { resolveManifests, getResolveContext } from "@/lib/vidly-resolve";
 
 type Params = PageProps<"/watch/[kind]/[id]">;
 
@@ -64,10 +64,17 @@ async function Watch({ params, searchParams }: Params) {
     }
   }
 
-  const servers: readonly StreamSource[] = resolvedServers.map((s) => ({
+  let servers: readonly StreamSource[] = resolvedServers.map((s) => ({
     id: s.id, providerId: s.providerId, label: s.label, kind: "hls", manifestUrl: s.url ? buildProxyUrl(s.url, "m", getMediaReferer(), s.cookie ? { cookie: s.cookie } : undefined) : "",
     resolvedAt: s.resolvedAt,
   }));
+
+  if (servers.length === 0 && resolveCtx?.token) {
+    const fallbackProviders = ["orbit", "comet", "zephyr", "nimbus", "flux", "citadel", "ember", "prism"];
+    servers = fallbackProviders.map((id) => ({
+      id, providerId: id, label: id.charAt(0).toUpperCase() + id.slice(1), kind: "hls", manifestUrl: "", resolvedAt: 0,
+    }));
+  }
   return (
     <div>
       <BackLink href={backHref} label={title} />
