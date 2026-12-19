@@ -295,7 +295,6 @@ async function fetchProviderCandidate(
   const sourcesBudget = Math.min(getFetchBudgetMs(), 15_000);
   const res = await fetchUpstreamText(`${base}/api/sources?${qs.toString()}`, pageReferer, sourcesBudget, signal, {
     cookie: cookies,
-    isApi: true,
     skipCache,
   });
   if (!res) {
@@ -334,7 +333,7 @@ async function fetchSealedFromApi(
     pageReferer,
     15_000,
     signal,
-    { isApi: true, skipCache: true, cookie: cookies },
+    { skipCache: true, cookie: cookies },
   );
   if (!res) return null;
   const decoded = decryptSealedPayload(res.text);

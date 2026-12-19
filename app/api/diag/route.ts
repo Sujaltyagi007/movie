@@ -176,7 +176,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     let apiDetail: Record<string, unknown> = {};
     try {
       // Try fetchUpstreamText first
-      const apiRes = await fetchUpstreamText(apiUrl, pageReferer, 15_000, req.signal, { isApi: true, skipCache: true, cookie: pageResult?.cookies });
+      const apiRes = await fetchUpstreamText(apiUrl, pageReferer, 15_000, req.signal, { skipCache: true, cookie: pageResult?.cookies });
       if (apiRes) {
         const bodyPreview = apiRes.text.slice(0, 200);
         let decoded: unknown = null;
