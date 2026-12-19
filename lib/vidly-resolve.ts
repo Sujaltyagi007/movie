@@ -318,6 +318,28 @@ function buildMediaKey(kind: "movie" | "tv", tmdbId: string, season?: number, ep
   return kind === "tv" ? `tv/${tmdbId}/${season ?? 1}/${episode ?? 1}` : `movie/${tmdbId}`;
 }
 
+async function fetchSealedFromApi(
+  base: string,
+  pageReferer: string,
+  kind: string,
+  tmdbId: string,
+  token: string,
+  signal?: AbortSignal,
+  cookies?: string,
+): Promise<SealedPayload | null> {
+  const qs = new URLSearchParams({ kind, provider: "", t: token, tmdb: tmdbId });
+  const res = await fetchUpstreamText(
+    `${base}/api/sources?${qs.toString()}`,
+    pageReferer,
+    15_000,
+    signal,
+    { isApi: true, skipCache: true, cookie: cookies },
+  );
+  if (!res) return null;
+  const decoded = decryptSealedPayload(res.text);
+  return decoded && typeof decoded === "object" ? (decoded as SealedPayload) : null;
+}
+
 async function loadPageSession(key: string, forceFresh = false): Promise<PageSession | null> {
   if (!forceFresh) {
     const cached = SESSION_CACHE.get(key);
@@ -328,7 +350,15 @@ async function loadPageSession(key: string, forceFresh = false): Promise<PageSes
   const pageTimeoutMs = process.env.VERCEL ? 45_000 : 25_000;
   const upstream = await fetchUpstreamText(pageUrl, getMediaReferer(), pageTimeoutMs, undefined, { skipCache: forceFresh });
   if (!upstream) return null;
-  const { token, payload } = parseVidlyRsc(upstream.text);
+  let { token, payload } = parseVidlyRsc(upstream.text);
+
+  if (token && !payload) {
+    const parts = key.split("/");
+    const kind = parts[0] === "tv" ? "tv" : "movie";
+    const tmdbId = parts[1];
+    payload = await fetchSealedFromApi(base, pageUrl, kind, tmdbId, token, undefined, upstream.cookies);
+  }
+
   const session: PageSession = {
     pageUrl,
     token,
