@@ -115,7 +115,7 @@ export async function GET(req: NextRequest) {
   if (!isHostAllowed(tok.u)) { return new Response("host not allowed", { status: 403 }) }
   const referer = tok.r || getMediaReferer();
   const origin = new URL(referer).origin;
-  const headers: Record<string, string> = {
+  const reqHeaders: Record<string, string> = {
     "User-Agent": PROXY_CHROME_UA, ...PROXY_CLIENT_HINTS,
     Referer: referer, Origin: origin,
     Accept: "*/*", "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty",
@@ -124,7 +124,7 @@ export async function GET(req: NextRequest) {
   const probeSignal = AbortSignal.any([AbortSignal.timeout(15_000), req.signal]);
   let res: Awaited<ReturnType<typeof undiciFetch>>;
   try {
-    res = await undiciFetch(tok.u, { dispatcher: manifestAgent, headers, redirect: "follow", signal: probeSignal });
+    res = await undiciFetch(tok.u, { dispatcher: manifestAgent, headers: reqHeaders, redirect: "follow", signal: probeSignal });
   } catch (err) {
     console.error("[HLS/p] manifest fetch error:", err instanceof Error ? err.message : err);
     return new Response("upstream unavailable", { status: 502 });
