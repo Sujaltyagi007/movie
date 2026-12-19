@@ -104,7 +104,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       apiDetail = { ok: false, reason: err instanceof Error ? err.message : "unknown" };
     }
     stages.push({
-      stage: "api_sources_jina",
+      stage: "api_sources_direct",
       ok: Boolean(apiDetail.decryptOk),
       durationMs: Date.now() - apiStart,
       detail: apiDetail,
