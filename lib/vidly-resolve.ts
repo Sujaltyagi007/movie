@@ -328,13 +328,16 @@ async function fetchSealedFromApi(
   cookies?: string,
 ): Promise<SealedPayload | null> {
   const qs = new URLSearchParams({ kind, provider: "", t: token, tmdb: tmdbId });
+  const apiUrl = `${base}/api/sources?${qs.toString()}`;
+  console.log("[fetchSealedFromApi] calling:", apiUrl.slice(0, 120));
   const res = await fetchUpstreamText(
-    `${base}/api/sources?${qs.toString()}`,
+    apiUrl,
     pageReferer,
     15_000,
     signal,
     { isApi: true, skipCache: true, cookie: cookies },
   );
+  console.log("[fetchSealedFromApi] result:", res ? `len=${res.text.length} prefix=${res.text.slice(0, 10)}` : "null");
   if (!res) return null;
   const decoded = decryptSealedPayload(res.text);
   return decoded && typeof decoded === "object" ? (decoded as SealedPayload) : null;
@@ -356,7 +359,9 @@ async function loadPageSession(key: string, forceFresh = false): Promise<PageSes
     const parts = key.split("/");
     const kind = parts[0] === "tv" ? "tv" : "movie";
     const tmdbId = parts[1];
+    console.log("[vidly-resolve] sealed null, fetching from API", { kind, tmdbId, tokenLen: token.length });
     payload = await fetchSealedFromApi(base, pageUrl, kind, tmdbId, token, undefined, upstream.cookies);
+    console.log("[vidly-resolve] API fetch result:", payload ? `OK servers=${(payload as any).servers?.length}` : "FAILED");
   }
 
   const session: PageSession = {
