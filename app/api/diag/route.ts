@@ -168,14 +168,14 @@ export async function GET(req: NextRequest): Promise<Response> {
     stages.push({ stage: "chunk_mine", ok: chunkHits.length > 0, durationMs: Date.now() - mineStart, detail: { scanned: Math.min(nextChunks.length, 8), chunkHits } });
   }
 
-  // --- api sources test (bug 3+4 fix: forward cookies, use title-page referer) ---
+  // --- api sources test (empty provider = initial load, like vidly client does) ---
   if (token) {
     const apiStart = Date.now();
-    const testProvider = "comet";
-    const qs = new URLSearchParams({ kind, provider: testProvider, t: token, tmdb: id });
+    const qs = new URLSearchParams({ kind, provider: "", t: token, tmdb: id });
     const apiUrl = `${base}/api/sources?${qs.toString()}`;
     let apiDetail: Record<string, unknown> = {};
     try {
+      // Try fetchUpstreamText first
       const apiRes = await fetchUpstreamText(apiUrl, pageReferer, 15_000, req.signal, { isApi: true, skipCache: true, cookie: pageResult?.cookies });
       if (apiRes) {
         const bodyPreview = apiRes.text.slice(0, 200);
@@ -189,11 +189,38 @@ export async function GET(req: NextRequest): Promise<Response> {
     } catch (err) {
       apiDetail = { ok: false, reason: err instanceof Error ? err.message : "unknown" };
     }
+
+    // Also try raw fetch as fallback diagnostic
+    let rawDetail: Record<string, unknown> = {};
+    try {
+      const rawRes = await fetch(apiUrl, {
+        headers: {
+          "Referer": pageReferer,
+          "Origin": new URL(pageReferer).origin,
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+          "Accept": "application/json, text/plain, */*",
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+      const rawText = await rawRes.text();
+      let rawDecoded: unknown = null;
+      try { rawDecoded = decryptSealedPayload(rawText); } catch {}
+      rawDetail = {
+        status: rawRes.status,
+        bodyLen: rawText.length,
+        bodyPreview: rawText.slice(0, 100),
+        decryptOk: !!rawDecoded,
+        servers: rawDecoded && typeof rawDecoded === "object" ? (rawDecoded as { servers?: unknown[] }).servers?.length ?? 0 : 0,
+      };
+    } catch (err) {
+      rawDetail = { error: err instanceof Error ? err.message : "unknown" };
+    }
+
     stages.push({
       stage: "api_sources_direct",
       ok: Boolean(apiDetail.decryptOk),
       durationMs: Date.now() - apiStart,
-      detail: apiDetail,
+      detail: { ...apiDetail, rawFetch: rawDetail },
     });
   }
 
